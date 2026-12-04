@@ -29,6 +29,11 @@ export function collectDiffFindings(reviews: ReviewRecord[]): DiffFindings {
   return { byFile, flaggedPaths, reviewed: latest.length > 0 };
 }
 
+/** review id → the agent that produced it (null when the review has no agent). */
+export function agentByReviewId(reviews: ReviewRecord[]): Map<string, string | null> {
+  return new Map(reviews.map((r) => [r.id, r.agent_id]));
+}
+
 export interface RoleGroupData {
   role: SmartDiffRole;
   files: PrFile[];

@@ -129,7 +129,7 @@ matches 7.png, and the log line uses the existing live log.
 - AC-6 (Event-driven): When the user selects a document, the page shall show its path and its
   content rendered as markdown.
 - AC-7 (Ubiquitous): The page footer shall show
-  "N documents · T tokens total · refreshed <relative time>".
+  "N documents · T tokens total · refreshed \<relative time>".
 - AC-8 (Event-driven): When the user clicks "Rescan", the API shall rescan the clone's working copy
   and return the list with a new `scanned_at`. The tooltip of the "Rescan" button says that Rescan
   reads the local clone and that Resync updates it from GitHub (AC-72).

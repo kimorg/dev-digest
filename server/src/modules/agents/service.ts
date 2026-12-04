@@ -8,7 +8,8 @@ import type {
   Provider,
   ReviewStrategy,
 } from '@devdigest/shared';
-import { NotFoundError } from '../../platform/errors.js';
+import { ConfigError, NotFoundError } from '../../platform/errors.js';
+import type { EvalOwnerCleanup } from '../evals/types.js';
 import { AgentsRepository } from './repository.js';
 import { toAgentDto, toAgentVersionDto } from './helpers.js';
 
@@ -52,7 +53,11 @@ export interface UpdateAgentInput {
 export class AgentsService {
   private repo: AgentsRepository;
 
-  constructor(private container: Container) {
+  /** `evalOwnerCleanup` is required by `delete` (AC-129); other use cases do not need it. */
+  constructor(
+    private container: Container,
+    private deps: { evalOwnerCleanup?: EvalOwnerCleanup } = {},
+  ) {
     this.repo = new AgentsRepository(container.db);
   }
 
@@ -73,7 +78,11 @@ export class AgentsService {
 
   /** Delete an agent (and its versions/skill-links, via cascade). */
   async delete(workspaceId: string, id: string): Promise<boolean> {
-    return this.repo.deleteById(workspaceId, id);
+    const cleanup = this.deps.evalOwnerCleanup;
+    if (!cleanup) throw new ConfigError('AgentsService needs evalOwnerCleanup to delete an agent');
+    return this.repo.deleteById(workspaceId, id, (tx) =>
+      cleanup.deleteForOwner(workspaceId, 'agent', id, tx),
+    );
   }
 
   async create(workspaceId: string, input: CreateAgentInput, userId?: string): Promise<Agent> {

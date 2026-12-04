@@ -34,6 +34,17 @@ synchronous route is viable for a single model call. Each call bounds itself wit
 **Evidence:** `client/src/lib/api.ts`, `server/src/modules/conventions/constants.ts`
 (`EXTRACTION_TIMEOUT_MS`) · **Apply when:** choosing between a sync route and a JobRunner job for one LLM call.
 
+### 2026-12-03 — eval it-tests: wipe `eval_suite_runs` + `eval_cases` in `beforeEach`; per-route rate limits need `nodeEnv: 'development'`
+**Context:** plan 009, T-10…T-21 (`evals-*.it.test.ts`). · **Insight:** the partial unique index "one run in progress
+per agent" and the in-memory run-all queue are workspace-global, so a run left over from one test makes the next one
+answer 409 / queue behind it — every eval suite clears both tables first. To test run-all / in-progress paths, map each
+provider to its own `MockLLMProvider` (slow one with `delayMs`, fast one, and no key for a third). Per-route
+`config.rateLimit` only exists once `@fastify/rate-limit` is registered, which `buildApp` skips under `NODE_ENV=test`:
+boot a fresh app per test with `nodeEnv: 'development'`; requests to a missing id (404) still count toward the limit. ·
+**Evidence:** `server/test/evals-runs.it.test.ts:81-83`, `server/test/helpers/evals.ts:85`,
+`server/test/evals-rate-limit.it.test.ts:21,40` · **Apply when:** writing integration tests for eval runs or any
+per-route rate limit.
+
 ## What Doesn't Work
 
 _Dead ends and anti-patterns — what was tried and why it failed. The most skipped section, and the most valuable._
@@ -299,6 +310,17 @@ item. Until then, change both bodies together. · **Evidence:** `server/src/modu
 `client/src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/helpers.ts:3-12`, `server/test/brief-domain.test.ts` ·
 **Apply when:** touching brief grounding, the `file_refs` format or the Overview brief links.
 
+### 2026-12-03 — cross-module cleanup in one transaction: owner repo takes a `beforeDelete(tx)` hook, the other module exposes a facade with an opaque `tx`
+**Context:** plan 009, architecture finding A2 (agent delete must remove its eval cases, AC-129). · **Insight:** writing
+`.delete(t.evalCases)` inside `agents/repository.ts` put evals' ownership rule in the agents module (WARNING). The fix
+that passed review: `EvalOwnerCleanup.deleteForOwner(ws, kind, id, tx?)` in `evals/types.ts`, implemented by an evals
+repository, cached on the container; `AgentsRepository.deleteById(ws, id, beforeDelete?)` calls the hook inside its own
+transaction. `tx` is typed `unknown` so neither the facade nor agents imports Drizzle types. In a legacy service that
+already takes `Container`, pass the facade as an explicit constructor option — a new `this.container.x` read was flagged
+(KNOWN-EXTENDED) because the depcruise baseline pair hides it. · **Evidence:** `server/src/modules/agents/repository.ts:81-84`,
+`server/src/modules/agents/service.ts:59,81`, `server/src/modules/evals/types.ts:126`, `server/src/platform/container.ts:178` ·
+**Apply when:** one module's delete must also delete another module's rows atomically.
+
 ## Tool & Library Notes
 
 _Quirks of dependencies, tools, CLIs and the environment._
@@ -422,12 +444,29 @@ fails the schema; no custom provider is needed. · **Evidence:** `server/src/ada
 `server/src/modules/brief/service.ts:80`, `server/test/brief.it.test.ts` · **Apply when:** testing a model-output
 validation failure path.
 
+### 2026-12-03 — postgres-js 23505 carries the index name in `constraint_name` (or `cause.constraint_name`)
+**Context:** plan 009, mapping each partial unique index (run in progress, active case name, single-case run) to its
+own 409. · **Insight:** a unique violation from postgres-js exposes the violated index as `constraint_name`; through
+Drizzle it may sit on `err.cause`. Reading both lets one insert map several partial unique indexes to distinct domain
+errors instead of a check-then-insert race. Verified by the 409 cases of T-10/T-13 passing. ·
+**Evidence:** `server/src/modules/evals/helpers.ts:77-85` (`uniqueViolationOf`) · **Apply when:** a 23505 must become a
+specific domain error, or a table has more than one unique index.
+
 ## Recurring Errors & Fixes
 
 _An error that keeps coming back — quote its text — and the fix._
 
 ### 2026-11-11 — OpenRouter 402 "can only afford N" on conventions / intent / brief calls
 See `reviewer-core/INSIGHTS.md` → "OpenRouter 402 "You requested up to 65536 tokens, but can only afford N" = no `max_tokens`, even with BYOK".
+
+### 2026-12-03 — the full `.it.test` lane can report "18 skipped" and still exit green
+**Context:** plan 009 verification fixes, running `pnpm exec vitest run .it.test` with `devdigest-postgres` up. ·
+**Insight:** one full run printed `Test Files 2 passed | 18 skipped`, with no failure. The same files passed when run
+alone, and a re-run of the full lane passed all 20 files. Every `*.it.test.ts` gates on `dockerAvailable()`, which runs
+`docker info` with a 5 s timeout. The likely cause is that check timing out under the parallel load, so whole files skip
+silently. Always read the skipped count. Re-run when files skip while Docker is up, and never accept a green run that has
+skipped integration files as proof. · **Evidence:** `server/test/helpers/pg.ts:23-27` · **Apply when:** an integration
+run shows skipped files although `docker ps` lists running containers.
 
 ## Session Notes
 
@@ -456,6 +495,8 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-11-06 — self-review fixes (context paths): delete-then-insert of a child list in a transaction still races: concurrent PUTs fail with 23505 → 500
 - 2026-11-10 — plan 008 PR brief (/run-plan, resumed): "latest run per agent" now lives once per vendored copy, `parseFileRef` is hand-copied in server and client and already drifted once, `MockLLMProvider` throws a plain `Error` when its fixture fails the schema
 - 2026-11-11 — OpenRouter 402 on conventions Re-scan with BYOK: pointer "OpenRouter 402 "can only afford N" on conventions / intent / brief calls"
+- 2026-12-03 — plan 009 eval pipeline (/run-plan): eval it-tests: wipe `eval_suite_runs` + `eval_cases` in `beforeEach`; per-route rate limits need `nodeEnv: 'development'`, cross-module cleanup in one transaction: owner repo takes a `beforeDelete(tx)` hook, the other module exposes a facade with an opaque `tx`, postgres-js 23505 carries the index name in `constraint_name` (or `cause.constraint_name`)
+- 2026-12-03 — plan 009 verification fixes (AC-101, T-13, db:generate/db:seed): the full `.it.test` lane can report "18 skipped" and still exit green
 
 ## Open Questions
 

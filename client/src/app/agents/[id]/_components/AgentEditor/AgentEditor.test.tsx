@@ -40,12 +40,12 @@ function renderWithIntl(ui: React.ReactElement) {
 }
 
 describe("A2 Agent Editor (smoke)", () => {
-  it("has exactly three tabs: Config, Skills and Context (Context after Skills — AC-17)", () => {
+  it("has exactly four tabs: Config, Skills, Context, Evals (SPEC-007 AC-15)", () => {
     renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
     const tabs = screen
       .getAllByRole("button")
-      .filter((b) => ["Config", "Skills", "Context"].includes(b.textContent ?? ""));
-    expect(tabs.map((b) => b.textContent)).toEqual(["Config", "Skills", "Context"]);
+      .filter((b) => ["Config", "Skills", "Context", "Evals"].includes(b.textContent ?? ""));
+    expect(tabs.map((b) => b.textContent)).toEqual(["Config", "Skills", "Context", "Evals"]);
   });
 
   it("clicking the Context tab asks the parent for tab 'context'", () => {

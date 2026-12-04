@@ -21,5 +21,7 @@ export const routes = {
   skill: (id: string, search?: Search) => withSearch(`/skills/${id}`, search),
   conventions: (repoId: string) => `/repos/${repoId}/conventions`,
   context: (repoId: string) => `/repos/${repoId}/context`,
+  evalDashboard: () => "/eval",
+  agentEval: (id: string, search?: Search) => withSearch(`/eval/${id}`, search),
   settings: (section = "api-keys") => `/settings/${section}`,
 };

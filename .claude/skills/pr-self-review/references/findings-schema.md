@@ -61,7 +61,7 @@ they cannot block.
 | `typecheck` | a `.ts/.tsx`, `tsconfig*.json` or `package.json` changed in a package (server and reviewer-core go together) | any `tsc --noEmit` error. All packages typecheck clean at HEAD, so every error is new |
 | `dependency-cruiser` | a `server/src` or `reviewer-core/src` TS file changed | a violation of the onion-architecture rules in a changed file that the `HEAD` baseline lacks, matched by (file, rule, import specifier) |
 
-Either one that cannot run becomes a WARNING "… not run: <reason>".
+Either one that cannot run becomes a WARNING "… not run: \<reason>".
 
 ## When something is CRITICAL, per skill
 

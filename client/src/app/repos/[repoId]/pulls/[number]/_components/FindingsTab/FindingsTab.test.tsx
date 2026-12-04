@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReviewRecord } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
 import common from "../../../../../../../../messages/en/common.json";
@@ -22,6 +23,7 @@ afterEach(() => {
 
 function renderTab(props: Partial<React.ComponentProps<typeof FindingsTab>> = {}) {
   return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <NextIntlClientProvider locale="en" messages={{ prReview: messages, common }}>
       <FindingsTab
         prId="p1"
@@ -34,7 +36,8 @@ function renderTab(props: Partial<React.ComponentProps<typeof FindingsTab>> = {}
         onDelete={() => {}}
         {...props}
       />
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
 }
 

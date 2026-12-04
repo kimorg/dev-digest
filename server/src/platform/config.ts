@@ -59,6 +59,8 @@ export type AppConfig = {
    * EXACTLY like the ripgrep-only baseline.
    */
   repoIntelEnabled: boolean;
+  /** Per-case eval timeout override (ms); tests shorten the 120 s default. Not read from env. */
+  evalCaseTimeoutMs?: number;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {

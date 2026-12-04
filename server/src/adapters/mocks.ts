@@ -54,11 +54,19 @@ export interface MockLLMOptions {
   structuredBySchema?: Record<string, unknown>;
   completionText?: string;
   embedding?: number[];
+  /** Computes the fixture per call; wins over `structured`. It may throw. */
+  structuredFn?: (req: StructuredRequest<unknown>) => unknown;
+  /** Wait before answering; rejects (and records `aborted`) when `req.signal` aborts. */
+  delayMs?: number;
 }
 
 export class MockLLMProvider implements LLMProvider {
   readonly id: 'openai' | 'anthropic';
   public calls: { method: string; req: unknown }[] = [];
+  /** Structured calls currently waiting / running. */
+  public inFlight = 0;
+  /** Highest `inFlight` ever observed. */
+  public maxInFlight = 0;
 
   constructor(
     id: 'openai' | 'anthropic' = 'openai',
@@ -89,20 +97,49 @@ export class MockLLMProvider implements LLMProvider {
 
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     this.calls.push({ method: 'completeStructured', req });
-    const fixture = this.opts.structuredBySchema?.[req.schemaName] ?? this.opts.structured ?? {};
-    const parsed = (req.schema as z.ZodType<T>).safeParse(fixture);
-    if (!parsed.success) {
-      throw new Error(`MockLLMProvider fixture failed schema: ${parsed.error.message}`);
+    this.inFlight += 1;
+    this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
+    try {
+      if (this.opts.delayMs) await this.wait(this.opts.delayMs, req.signal);
+      const fixture = this.opts.structuredFn
+        ? this.opts.structuredFn(req as StructuredRequest<unknown>)
+        : (this.opts.structuredBySchema?.[req.schemaName] ?? this.opts.structured ?? {});
+      const parsed = (req.schema as z.ZodType<T>).safeParse(fixture);
+      if (!parsed.success) {
+        throw new Error(`MockLLMProvider fixture failed schema: ${parsed.error.message}`);
+      }
+      return {
+        data: parsed.data,
+        model: req.model,
+        tokensIn: 100,
+        tokensOut: 50,
+        costUsd: 0.001,
+        raw: JSON.stringify(fixture),
+        attempts: 1,
+      };
+    } finally {
+      this.inFlight -= 1;
     }
-    return {
-      data: parsed.data,
-      model: req.model,
-      tokensIn: 100,
-      tokensOut: 50,
-      costUsd: 0.001,
-      raw: JSON.stringify(fixture),
-      attempts: 1,
-    };
+  }
+
+  private wait(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        this.calls.push({ method: 'aborted', req: null });
+        reject(signal.reason ?? new Error('aborted'));
+        return;
+      }
+      const onAbort = () => {
+        clearTimeout(timer);
+        this.calls.push({ method: 'aborted', req: null });
+        reject(signal?.reason ?? new Error('aborted'));
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   async embed(texts: string[]): Promise<number[][]> {

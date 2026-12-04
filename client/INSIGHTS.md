@@ -265,6 +265,25 @@ checks that label and card are the only two children of one wrapper. · **Eviden
 `…/OverviewTab/OverviewTab.tsx`, `…/OverviewTab/OverviewTab.test.tsx` ("labelled above their cards") ·
 **Apply when:** adding a labelled block or any top-level element to a PR detail tab, or spacing on a tab looks uneven.
 
+### 2026-12-03 — `EvalMetricTile`'s test id is derived from its label: "Citation" and "Citation accuracy" are different ids
+**Context:** plan 009, T-25/T-29/T-31. · **Insight:** the tile sets `data-testid={\`eval-tile-${label…kebab}\`}`, so the
+same metric is `eval-tile-citation-accuracy` on the agent page and in the Evals tab, but `eval-tile-citation` in the
+Compare modal (label "Citation"). Renaming a label string silently breaks every test that queries the tile by id. ·
+**Evidence:** `client/src/components/eval-metric-tile/EvalMetricTile.tsx:31` · **Apply when:** querying or relabelling
+an eval metric tile.
+
+### 2026-12-03 — `@devdigest/ui` `LineChart`: `null` is a skipped point, a missing index is plotted as 0
+**Context:** plan 009 verification, AC-109 (METRIC TREND must skip null points). · **Insight:** the chart builds one
+row per index of the first series. A `null` in `series[].data` stays `null` and `connectNulls` joins its neighbours, so
+only that line skips the point. An index past a shorter series' end is still filled with `0`. Keep every series the same
+length, one entry per x position, with `null` for unknown values. Filtering nulls per series shifts the later points of
+that line left, and dropping the whole x position hides the known metrics of that run. · **Evidence:**
+`client/src/vendor/ui/charts/LineChart.tsx:36-37,63`, `client/src/app/eval/[agentId]/_components/AgentEvalView/helpers.ts:81-88` ·
+**Apply when:** feeding `LineChart` data that can contain unknown values.
+
+### 2026-12-04 — URL-filter change keeps the view mounted, so row selection must be derived from the listed rows
+**Context:** PR self-review flagged a CRITICAL in the agent eval page · **Insight:** changing `?range=` (`router.replace`) or the `[agentId]` param re-renders the same page component without remounting it, so `useState` row selection survives. Selected ids outside the new list kept the "2 selected" count, locked every visible checkbox (`EvalRunsTable` locks at 2) and disabled Compare. Fix: filter the stored ids against the current `data.runs` on every render (`visibleSelected`) and toggle from that list, so stale ids drop out. Don't reset in an effect · **Evidence:** `client/src/app/eval/[agentId]/_components/AgentEvalView/AgentEvalView.tsx` (`visibleSelected`), regression test "drops selected runs that leave the listed window" in `AgentEvalView.test.tsx` (it fails without the filter) · **Apply when:** any list view keeps a selection in `useState` while a URL param or search param changes the rows it shows
+
 ## Tool & Library Notes
 
 _Quirks of dependencies, tools, CLIs and the environment._
@@ -425,6 +444,26 @@ shown text (current label or placeholder). · **Evidence:** `client/src/vendor/u
 `client/src/vendor/ui/kit/SelectInput.tsx:29`, `…/SettingsModels/_components/FeatureModelRow/FeatureModelRow.test.tsx` ·
 **Apply when:** querying a form control in a component test, or several selects render in one tree.
 
+### 2026-12-02 — `<placeholder>` outside backticks in a spec or INSIGHTS entry is raw HTML; `<title>` hides the rest of the file
+**Context:** specs looked cut off in the PhpStorm Markdown preview; all repo `.md` files were scanned with the
+`marked` lexer (`client/node_modules/.pnpm/marked@16.4.2`). · **Insight:** a placeholder written outside a
+code span, such as `"<agent> · <date>"` or `"Line <n> is …"`, is parsed as an HTML tag and disappears from the
+preview. `<title>`, `<script>`, `<style>` and `<textarea>` also hide everything after them (the whole rest of
+`specs/007-eval-pipeline.md` from line 206). A `<div>` at the start of a wrapped line opens an HTML block in
+the middle of a paragraph and breaks the code span around it. A backslash does not escape a backtick inside
+a code span. Write placeholders as `\<name>` or inside backticks, and use a double-backtick span when the code
+itself contains a backtick. · **Evidence:** `client/specs/004-conventions.md:26` (fixed with `\<`);
+`client/INSIGHTS.md:55` (left as is because the file is append-only) · **Apply when:** writing a spec, plan or
+INSIGHTS entry with UI-string placeholders, or a wrapped code span that contains `<` or a backtick.
+
+### 2026-12-03 — jsdom `fireEvent.click` does not move focus: focus the opener yourself before testing focus return
+**Context:** plan 009, T-31 (Compare modal restores focus to its "Compare" button on Esc / Close). · **Insight:**
+`fireEvent.click` dispatches the event but leaves `document.activeElement` on `body`, so a "focus returns to the
+opener" assertion fails (or passes vacuously) unless the test calls `opener.focus()` before opening. In production the
+modal keeps the opener captured from the click (`useFocusTrap(…, restoreFocusTo)`), because kit `Button`/`IconBtn`
+take no `ref`. · **Evidence:** `client/src/app/eval/[agentId]/_components/CompareRunsModal/CompareRunsModal.test.tsx:37,153`,
+`client/src/lib/use-focus-trap.ts` · **Apply when:** testing focus trap / focus restore of any modal.
+
 ## Recurring Errors & Fixes
 
 _An error that keeps coming back — quote its text — and the fix._
@@ -498,6 +537,10 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-11-10 — plan 008 build fix: Next build: "Module not found: Can't resolve './contracts/findings.js'" after a runtime import from `@devdigest/shared`
 - 2026-11-11 — Settings → Feature Models provider picker: kit `FormField` labels aren't tied to their control: `getByLabelText` finds nothing
 - 2026-11-11 — Overview labels outside cards + PR brief spacing: PR tabs render into a flex column with `gap: 24`: wrap a `SectionLabel` with its block
+- 2026-12-02 — Markdown preview truncation fix across specs/plans: `<placeholder>` outside backticks in a spec or INSIGHTS entry is raw HTML; `<title>` hides the rest of the file
+- 2026-12-03 — plan 009 eval pipeline (/run-plan): `EvalMetricTile`'s test id is derived from its label: "Citation" and "Citation accuracy" are different ids, jsdom `fireEvent.click` does not move focus: focus the opener yourself before testing focus return
+- 2026-12-03 — plan 009 verification fixes (AC-101, EC-4, AC-109): `@devdigest/ui` `LineChart`: `null` is a skipped point, a missing index is plotted as 0
+- 2026-12-04 — PR self-review fix (eval run selection): URL-filter change keeps the view mounted, so row selection must be derived from the listed rows
 
 ## Open Questions
 

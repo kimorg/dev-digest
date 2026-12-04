@@ -174,7 +174,7 @@ Files changed tab: the PR page URL knows only `?tab` and `?trace`
 - AC-42 (Ubiquitous): The banner's cost line shall show the brief generation's `cost_usd` and
   `tokens_in→tokens_out`, and shall be hidden when all three are null.
 - AC-43 (Event-driven): When the user hovers or focuses the "i" icon next to the counts, the banner
-  shall show the tooltip "From the latest review · <agent> · <date>".
+  shall show the tooltip "From the latest review · \<agent> · \<date>".
 
 ### Risk areas
 - AC-44 (Ubiquitous): Each risk shall show an icon, its `title` and its first `file_refs` entry as a
@@ -211,7 +211,7 @@ Files changed tab: the PR page URL knows only `?tab` and `?trace`
 - AC-55 (Ubiquitous): The Files changed tab shall mark the target file card with an accent-coloured
   border and highlight the target line until the user opens another file or tab.
 - AC-56 (Unwanted behaviour): If `line` is not inside any hunk of the target file, then the Files
-  changed tab shall scroll to the top of the file card and show in it "Line <n> is outside the diff
+  changed tab shall scroll to the top of the file card and show in it "Line \<n> is outside the diff
   hunks.".
 - AC-57 (Unwanted behaviour): If the file of a Review focus item or risk is not in this PR's diff
   (it is only in the Blast radius map), then the Overview tab shall stay open and show the message

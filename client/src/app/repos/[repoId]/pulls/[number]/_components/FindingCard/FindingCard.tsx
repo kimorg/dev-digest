@@ -21,6 +21,7 @@ import {
 import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
 import { lineLabel } from "@/components/findings-severity";
 import { findingBlobUrl } from "@/lib/github-urls";
+import { EvalCaseButton } from "./_components/EvalCaseButton";
 import { SEV_COLOR_FALLBACK } from "./constants";
 import { s } from "./styles";
 import { UNSTYLED_BUTTON } from "@/lib/unstyled-button";
@@ -33,6 +34,7 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  agentId,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -41,6 +43,8 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** Agent of the finding's review; the eval-case button needs it. */
+  agentId?: string | null;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -112,6 +116,7 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            <EvalCaseButton findingId={f.id} agentId={agentId} isDecided={muted} />
           </div>
         </div>
       )}

@@ -23,7 +23,7 @@ body — is editable.
 
 ### `/repos/[repoId]/conventions` — `ConventionsView`
 - Heading "Conventions in `<repo name>`" (mono, accent). Subtitle: before a scan, the page
-  purpose; after, "Detected from N sample files · last scan <relative time>", plus "N candidates
+  purpose; after, "Detected from N sample files · last scan \<relative time>", plus "N candidates
   dropped: evidence didn't match the code" when > 0, or the failed scan's error (`role=alert`).
 - Header button (#45): **Run Scan** (primary) until the repo has a scan, then **Re-scan**
   (secondary). While the request runs: "Scanning…", spinner, disabled.
