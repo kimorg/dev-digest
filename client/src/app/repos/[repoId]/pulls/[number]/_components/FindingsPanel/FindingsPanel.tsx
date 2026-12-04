@@ -19,12 +19,15 @@ export function FindingsPanel({
   prId,
   repoFullName,
   headSha,
+  agentId,
   isKeyboardActive = true,
 }: {
   findings: FindingRecord[];
   prId: string;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** Agent of this run's review (for "Turn into eval case"). */
+  agentId?: string | null;
   /** Only the active panel handles j/k/a/d — several run panels can be open at once. */
   isKeyboardActive?: boolean;
 }) {
@@ -96,6 +99,7 @@ export function FindingsPanel({
               pending={action.isPending}
               repoFullName={repoFullName}
               headSha={headSha}
+              agentId={agentId}
               onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
             />
           ))

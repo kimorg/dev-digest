@@ -80,7 +80,7 @@ For every candidate, before writing:
    `Supersedes: "<old title>"` and only the new information. Leave the old entry untouched.
 4. Concerns several packages → the full entry goes only to the package that holds the evidence;
    each other affected package gets a one-line pointer entry:
-   `### YYYY-MM-DD — <title>` + `See \`server/INSIGHTS.md\` → "<title>".`
+   `### YYYY-MM-DD — <title>` + `` See `server/INSIGHTS.md` → "<title>". ``
 5. Two candidates say the same thing → merge them into one entry.
 
 Titles must be unique within a file (dates don't count) — make the title name the specific fact.

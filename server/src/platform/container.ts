@@ -6,7 +6,9 @@ import type {
   CodeIndex,
   Embedder,
   LLMProvider,
+  UnifiedDiff,
 } from '@devdigest/shared';
+import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
 import { JobRunner } from './jobs.js';
@@ -36,6 +38,8 @@ import type { ProjectContext } from '../modules/project-context/types.js';
 import type { ContextDocSource } from '../modules/project-context/ports.js';
 import { CloneDocSource } from '../modules/project-context/infrastructure/clone-doc-source.js';
 import { buildProjectContextService } from '../modules/project-context/wiring.js';
+import type { EvalOwnerCleanup } from '../modules/evals/types.js';
+import { EvalOwnerCleanupRepository } from '../modules/evals/repository/owner-cleanup.repo.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
@@ -94,6 +98,7 @@ export class Container {
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
+  private _evalOwnerCleanup?: EvalOwnerCleanup;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -167,6 +172,16 @@ export class Container {
     if (this.overrides.depgraph) return this.overrides.depgraph;
     this._depgraph ??= new DepCruiseGraph();
     return this._depgraph;
+  }
+
+  /** Eval-data cleanup for owners other modules delete (agents). */
+  get evalOwnerCleanup(): EvalOwnerCleanup {
+    return (this._evalOwnerCleanup ??= new EvalOwnerCleanupRepository(this.db));
+  }
+
+  /** Unified-diff parser (an adapter), handed to modules that must not import adapters. */
+  get parseDiff(): (raw: string) => UnifiedDiff {
+    return parseUnifiedDiff;
   }
 
   /** Per-feature model choice (Settings → Models) for system LLM features. */

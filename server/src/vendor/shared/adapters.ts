@@ -67,6 +67,8 @@ export interface StructuredRequest<T> {
    * the `session_id` body field; ignored by providers that don't support it.
    */
   sessionId?: string;
+  /** Cancels the in-flight model call (eval case timeout). */
+  signal?: AbortSignal;
 }
 
 export interface StructuredResult<T> {

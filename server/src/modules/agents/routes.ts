@@ -72,7 +72,9 @@ const SetSkillsBody = z
 
 export default async function agentsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
-  const service = new AgentsService(app.container);
+  const service = new AgentsService(app.container, {
+    evalOwnerCleanup: app.container.evalOwnerCleanup,
+  });
 
   app.get('/agents', async (req) => {
     const { workspaceId } = await getContext(app.container, req);

@@ -105,22 +105,26 @@ export class AnthropicProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+      req.signal?.throwIfAborted();
       const res = await withRetry(() =>
         withTimeout(
-          this.client.messages.create({
-            model: req.model,
-            system: system ? `${system}\n\n${instruction}` : instruction,
-            messages,
-            max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
-            tools: [
-              {
-                name: toolName,
-                description: `Return the result as ${req.schemaName}.`,
-                input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
-              },
-            ],
-            tool_choice: { type: 'auto', disable_parallel_tool_use: true },
-          }),
+          this.client.messages.create(
+            {
+              model: req.model,
+              system: system ? `${system}\n\n${instruction}` : instruction,
+              messages,
+              max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
+              tools: [
+                {
+                  name: toolName,
+                  description: `Return the result as ${req.schemaName}.`,
+                  input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
+                },
+              ],
+              tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+            },
+            { signal: req.signal },
+          ),
           req.timeoutMs ?? DEFAULT_TIMEOUT,
         ),
       );

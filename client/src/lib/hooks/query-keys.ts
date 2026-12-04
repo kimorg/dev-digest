@@ -38,6 +38,15 @@ export const queryKeys = {
   repoConventions: (repoId: string | null | undefined) => ["repo-conventions", repoId] as const,
   conventionSkillDraft: (repoId: string | null | undefined) => ["convention-skill-draft", repoId] as const,
 
+  evalDashboard: () => ["eval-dashboard"] as const,
+  /** No days → every range of the agent (for invalidation). */
+  agentEvalRuns: (agentId: string | null | undefined, days?: number | null) =>
+    days === undefined ? (["agent-eval-runs", agentId] as const) : (["agent-eval-runs", agentId, days] as const),
+  agentEvalCases: (agentId: string | null | undefined) => ["agent-eval-cases", agentId] as const,
+  evalRun: (id: string | null | undefined) => ["eval-run", id] as const,
+  evalCompare: (base: string | null | undefined, head: string | null | undefined) =>
+    ["eval-compare", base, head] as const,
+
   prActiveRuns: (prId: string | null | undefined) => ["pr-active-runs", prId] as const,
   prRuns: (prId: string | null | undefined) => ["pr-runs", prId] as const,
   prReviews: (prId: string | null | undefined) => ["pr-reviews", prId] as const,

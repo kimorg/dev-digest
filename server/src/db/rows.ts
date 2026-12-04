@@ -23,3 +23,6 @@ export type ContextDocumentRow = typeof t.contextDocuments.$inferSelect;
 export type ContextScanRow = typeof t.contextScans.$inferSelect;
 export type AgentContextDocRow = typeof t.agentContextDocs.$inferSelect;
 export type SkillContextDocRow = typeof t.skillContextDocs.$inferSelect;
+export type EvalCaseRow = typeof t.evalCases.$inferSelect;
+export type EvalSuiteRunRow = typeof t.evalSuiteRuns.$inferSelect;
+export type EvalRunRow = typeof t.evalRuns.$inferSelect;

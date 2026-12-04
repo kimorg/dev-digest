@@ -61,6 +61,8 @@ export interface StructuredRequest<T> {
   maxTokens?: number;
   timeoutMs?: number;
   maxRetries?: number;
+  /** Cancels the in-flight model call (eval case timeout). */
+  signal?: AbortSignal;
 }
 
 export interface StructuredResult<T> {

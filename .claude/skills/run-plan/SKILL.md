@@ -154,7 +154,7 @@ On the report:
 Run `rp checks <NNN>` (typecheck of the touched packages + new dependency-cruiser violations,
 the same code pr-self-review uses). `NOT RUN` notes (deps missing) → tell the user.
 - CRITICAL findings → one `SendMessage` to the implementer that owns the package: "Fix batch
-  (deterministic checks): <findings with file:line>" → `rp checks` again. Still CRITICAL → stop
+  (deterministic checks): \<findings with file:line>" → `rp checks` again. Still CRITICAL → stop
   and show them (no reviewer runs on code that does not typecheck).
 - Expected-red tests (the plan's `assertion` rows) are not a checks failure — checks do not run tests.
 
@@ -210,11 +210,11 @@ Empty batch → step 6. Otherwise, round `k` (1, then 2):
 3. Implementer `disputed` (Test dispute) → `SendMessage` the dispute to test-writer: it either
    corrects its test toward the spec or keeps it with the AC it relies on. Still disputed → ask
    the user which reading of the AC holds (this is a spec question).
-4. `SendMessage` to test-writer: "Implementer fixed <T-n list>: turn their it.fails into it, run
+4. `SendMessage` to test-writer: "Implementer fixed \<T-n list>: turn their it.fails into it, run
    every file you wrote twice, report." A test still failing goes into the next round.
 5. `rp checks <NNN> --since round-<k>`; CRITICAL → into the next round.
 6. Re-review — only the reviewers that reported CRITICAL/WARNING, by `SendMessage` to the same
-   agent: "The implementer fixed <F-n list>. Files changed since your review: <`rp changed <NNN>
+   agent: "The implementer fixed \<F-n list>. Files changed since your review: <`rp changed <NNN>
    --since round-<k>`>. Confirm each finding is fixed and report only new problems in those
    changed lines."
 7. `rp stage <NNN> fix-<k> ok|failed`.

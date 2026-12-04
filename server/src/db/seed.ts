@@ -10,6 +10,7 @@ import {
   API_CONTRACT_REVIEWER_PROMPT,
 } from './seed-prompts.js';
 import { computeIntentFingerprint } from '../modules/intent/domain.js';
+import { seedEvalCases } from './seed-evals.js';
 import { TEST_QUALITY_SKILLS, API_CONTRACT_SKILLS, type SeedSkill } from './seed-skills.js';
 
 /** Default provider/model for the built-in reviewer agents. */
@@ -316,6 +317,13 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       }
     }
   }
+
+  // ---- demo eval cases (SPEC-007) for the Security Reviewer ----
+  const [securityAgent] = await db
+    .select()
+    .from(t.agents)
+    .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, 'Security Reviewer')));
+  if (securityAgent) await seedEvalCases(db, workspaceId, securityAgent.id);
 
   return { workspaceId, userId };
 }

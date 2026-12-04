@@ -12,7 +12,8 @@ import {
 export interface ChartSeries {
   name: string;
   color: string;
-  data: number[];
+  /** `null` is a missing point: the line skips it and joins its neighbours. */
+  data: (number | null)[];
 }
 
 export function LineChart({
@@ -30,9 +31,10 @@ export function LineChart({
 }) {
   const n = series[0]?.data.length ?? 0;
   const rows = Array.from({ length: n }, (_, i) => {
-    const row: Record<string, number> = { i };
+    const row: Record<string, number | null> = { i };
     series.forEach((s) => {
-      row[s.name] = s.data[i] ?? 0;
+      const v = s.data[i];
+      row[s.name] = v === undefined ? 0 : v;
     });
     return row;
   });
@@ -58,6 +60,7 @@ export function LineChart({
               stroke={s.color}
               strokeWidth={2}
               dot={false}
+              connectNulls
               isAnimationActive={false}
             />
           ))}
