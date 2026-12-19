@@ -77,6 +77,27 @@ A test that checks "a cut finding ⇒ every later one ≤ min" is wrong now; che
 **Evidence:** `mcp/src/format.ts` (`waterFill`, `fitRationales`), `mcp/test/format.test.ts` ("splits the budget
 evenly inside one severity") · **Apply when:** changing how rationales are budgeted or asserting on cut lengths.
 
+### 2026-12-17 — the API URL follows `API_PORT` of the checkout's own `server/.env`, found relative to `mcp/src/`
+**Context:** making the devdigest MCP of every git worktree talk to that worktree's API without a per-worktree
+`claude mcp add --scope local`. · **Insight:** order is `DEVDIGEST_API_URL` (non-empty) → `API_PORT` of
+`<checkout>/server/.env` → `http://localhost:3001`. The file is resolved from the module's own location
+(`new URL('../../server/.env', import.meta.url)`), not from `CLAUDE_PROJECT_DIR` (set only by Claude Code) or the
+cwd, so Inspector and any other client get the same answer. A `.mcp.json` default like
+`${DEVDIGEST_API_URL:-http://localhost:3001}` would defeat step 2: MCP then always gets a non-empty URL. Verified end
+to end: started as `.mcp.json` does with an empty `DEVDIGEST_API_URL`, `list_agents` answered from the worktree API
+on :3011. · **Evidence:** `mcp/src/config.ts` (`loadConfig`), `mcp/src/project-env.ts`, `mcp/test/config.test.ts`,
+`.mcp.json` · **Apply when:** changing how the MCP finds the API, or adding a default to `.mcp.json`'s `env`.
+
+### 2026-12-18 — the API URL is `API_HOST:API_PORT` of `server/.env`; there is no default URL any more
+**Context:** removing hard-coded `http://localhost` from all packages. · **Insight:** Supersedes: "the API URL
+follows `API_PORT` of the checkout's own `server/.env`, found relative to `mcp/src/`" — only its step 2 and 3.
+Order is now `DEVDIGEST_API_URL` → `API_HOST` + `API_PORT` of `<checkout>/server/.env` → startup error
+`No API URL: …`; one of the pair alone fails with `API_HOST missing in server/.env …`. `DEFAULT_API_URL` and the
+`'default'` URL source are gone. A `server/.env` written before 2026-12-18 has no `API_HOST`, so the MCP of that
+checkout exits until `./scripts/dev.sh` (backfill) or `./scripts/worktree.sh setup` runs. ·
+**Evidence:** `mcp/src/config.ts` (`loadConfig`), `mcp/src/project-env.ts`, `mcp/test/config.test.ts` ·
+**Apply when:** the devdigest MCP shows "Connection closed" after a pull, or changing how it finds the API.
+
 ## Tool & Library Notes
 
 _Quirks of dependencies, tools, CLIs and the environment._
@@ -89,9 +110,47 @@ relative command. The web mode binds `127.0.0.1:6274` plus a sandbox on `127.0.0
 `MCP_INSPECTOR_API_TOKEN`, and opens a browser by itself. · **Evidence:** `scripts/mcp-inspector.sh` (`cd "$ROOT/mcp"`),
 `mcp/inspector.json` · **Apply when:** launching Inspector from any other directory — `cd mcp` first or the spawn fails.
 
+### 2026-12-17 — an unset `${VAR}` in `.mcp.json` reaches the server as literal text; use `${VAR:-}`
+**Context:** passing `DEVDIGEST_API_URL` through `.mcp.json`. · **Insight:** per the Claude Code MCP docs
+("Environment variable expansion in `.mcp.json`"), an unset `${VAR}` without a default only logs a warning in
+`claude mcp list` / `/mcp` and passes the text `${VAR}` as-is — here that fails URL validation and the MCP exits.
+`${VAR:-}` expands to `""`, which `loadConfig` treats as unset. `claude mcp get <name>` prints the env block
+unexpanded (even `${VAR:-x}` shows as `${VAR}`), so it cannot be used to check what a server will receive. ·
+**Evidence:** `mcp/test/config.test.ts` ("rejects the literal ${VAR} text…", "treats an empty DEVDIGEST_API_URL…"),
+https://code.claude.com/docs/en/mcp.md · **Apply when:** adding any `${…}` reference to `.mcp.json`.
+
+### 2026-12-17 — Inspector 2.13.0 neither expands `${…}` in `--config` files nor forwards shell env; pass `-e`
+**Context:** checking `scripts/mcp-inspector.sh` after `.mcp.json` got `${DEVDIGEST_API_URL:-}`. · **Insight:**
+Supersedes: "an unset `${VAR}` in `.mcp.json` reaches the server as literal text; use `${VAR:-}`" — only its claim
+that the MCP then exits. `--config ../.mcp.json` hands the server the literal `${DEVDIGEST_API_URL:-}`, which made it
+exit with `Invalid devdigest-mcp environment — DEVDIGEST_API_URL: Invalid URL`; `loadConfig` now treats a value that
+is a whole `${…}` reference as unset and logs `[devdigest-mcp] warning: …`. Inspector also does not pass
+`DEVDIGEST_API_URL` from the shell to the server (an exported `http://127.0.0.1:1` was ignored);
+`-e DEVDIGEST_API_URL=…` on the Inspector command line does reach it. `inspector.json` therefore sets no URL. ·
+**Evidence:** `mcp/src/config.ts` (`UNEXPANDED_REF`), `mcp/test/config.test.ts` ("treats the unexpanded reference…"),
+`npx @modelcontextprotocol/inspector@2.13.0 --cli --config .mcp.json --server devdigest --method tools/list` ·
+**Apply when:** pointing Inspector at another API, or adding `${…}` to any MCP config file.
+
+### 2026-12-18 — Zod `.refine()` still runs after a failed `.url()`: guard `new URL` with `URL.canParse`
+**Context:** validating `API_HOST` as scheme + host only. · **Insight:** a failed string check does not abort the
+schema (Zod 4 here, Zod 3 in `server/` too), so `z.string().url().refine((v) => new URL(v)…)` throws
+`TypeError: Invalid URL` out of `safeParse` for `localhost` / `not a url` instead of returning an issue. Start the
+refinement with `if (!URL.canParse(v)) return false;`. Server then reports both issues (`Invalid url; must be scheme
++ host only …`). · **Evidence:** `mcp/src/config.ts` (`ApiHost`), `server/src/platform/config.ts` (`HostUrl`),
+`mcp/test/config.test.ts` ("rejects API_HOST=%s …") · **Apply when:** any `.refine`/`.superRefine` that parses the
+value after a format check.
+
 ## Recurring Errors & Fixes
 
 _An error that keeps coming back — quote its text — and the fix._
+
+### 2026-12-17 — `sh: 1: tsx: not found` / devdigest MCP "Connection closed" in a fresh git worktree
+**Context:** Claude Code session in a new worktree reported the devdigest MCP server as `CONNECTION_CLOSED`. ·
+**Insight:** each worktree has its own `mcp/node_modules`; a new worktree has none, so `.mcp.json`'s
+`npm --prefix mcp run --silent start` dies with `sh: 1: tsx: not found` before speaking JSON-RPC. Fix: `cd mcp &&
+npm ci` (`scripts/worktree.sh setup` now does it), then restart `claude` or reconnect in `/mcp`. ·
+**Evidence:** `echo '{}' | npm --prefix mcp run --silent start` in the worktree before the install;
+`scripts/worktree.sh` (setup, "npm ci (mcp)") · **Apply when:** the devdigest MCP fails to connect in any checkout.
 
 ## Session Notes
 
@@ -102,6 +161,9 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-11-02 — severity-prioritized rationale budget: rationales share the 20 000-char response budget by severity instead of a 300-char cap, asserting an exact fill of the JSON budget fails when rationales contain escapes
 - 2026-11-02 — fair share within a severity: inside one severity rationales are water-filled, not served in API order
 - 2026-11-03 — plan 005 Blast Radius (`get_blast_radius`): 100 blast callers with per-symbol facts overflow the 20 000-char budget
+- 2026-12-17 — per-worktree MCP API URL: the API URL follows `API_PORT` of the checkout's own `server/.env`, found relative to `mcp/src/`; an unset `${VAR}` in `.mcp.json` reaches the server as literal text; use `${VAR:-}`; `sh: 1: tsx: not found` / devdigest MCP "Connection closed" in a fresh git worktree
+- 2026-12-17 — Inspector vs per-worktree API URL: Inspector 2.13.0 neither expands `${…}` in `--config` files nor forwards shell env; pass `-e`
+- 2026-12-18 — host from env, no default API URL: the API URL is `API_HOST:API_PORT` of `server/.env`; there is no default URL any more, Zod `.refine()` still runs after a failed `.url()`: guard `new URL` with `URL.canParse`
 
 ## Open Questions
 

@@ -31,16 +31,20 @@ PG_USER="${E2E_PG_USER:-devdigest}"
 PG_PASS="${E2E_PG_PASS:-devdigest}"
 API_PORT="${E2E_API_PORT:-3101}"
 WEB_PORT="${E2E_WEB_PORT:-3100}"
+# Scheme + host without port; every URL below is ${*_HOST}:${*_PORT}.
+API_HOST="${E2E_API_HOST:-http://localhost}"
+WEB_HOST="${E2E_WEB_HOST:-http://localhost}"
 
 # Exported BEFORE any tsx/next spawn. dotenv (used by migrate/seed/config) does
 # not override already-set env, so these win over server/.env's :5432 / :3001
-# without touching the file. WEB_PORT must be exported too: the API derives its
-# CORS allow-origin (config.webOrigin) from it. 127.0.0.1 (not localhost) avoids
+# without touching the file. WEB_HOST/WEB_PORT must be exported too: the API derives
+# its CORS allow-origin (config.webOrigin) from them; the client builds its API base
+# from API_HOST/API_PORT, the e2e runner its origin from WEB_HOST/WEB_PORT. 127.0.0.1 (not localhost) avoids
 # an IPv6 ::1 vs published-IPv4 mismatch against the container.
 export DATABASE_URL="postgres://${PG_USER}:${PG_PASS}@127.0.0.1:${PG_PORT}/${PG_DB}"
-export API_PORT WEB_PORT
-export NEXT_PUBLIC_API_BASE="http://localhost:${API_PORT}"
-export E2E_BASE_URL="http://localhost:${WEB_PORT}"
+export API_HOST API_PORT WEB_HOST WEB_PORT
+API_URL="${API_HOST}:${API_PORT}"
+WEB_URL="${WEB_HOST}:${WEB_PORT}"
 
 log()  { printf '\033[1;36m▸ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }
@@ -128,29 +132,30 @@ log "seeding demo data (isolated db)"
 (cd server && pnpm db:seed)
 
 # --- API on :$API_PORT -------------------------------------------------------
-# tsx directly (not `pnpm start`, which needs a build; not `tsx watch`, to avoid
-# a mid-suite watcher restart).
+# `pnpm run serve` = tsx without watch (not `pnpm start`, which needs a build; not
+# `pnpm dev`/`tsx watch`, to avoid a mid-suite watcher restart).
 log "starting API on :$API_PORT"
-(cd server && pnpm exec tsx src/server.ts) &
+(cd server && pnpm run serve) &
 SERVER_PID=$!
 log "waiting for API /health"
 api_up=0
 for _ in $(seq 1 60); do
-  curl -fsS "http://localhost:${API_PORT}/health" >/dev/null 2>&1 && { api_up=1; break; }
+  curl -fsS "${API_URL}/health" >/dev/null 2>&1 && { api_up=1; break; }
   kill -0 "$SERVER_PID" 2>/dev/null || { echo "API process exited before becoming healthy"; exit 1; }
   sleep 1
 done
 [ "$api_up" -eq 1 ] || { echo "API never became healthy on :$API_PORT"; exit 1; }
 log "API healthy"
 
-# --- web on :$WEB_PORT (next dev → reads NEXT_PUBLIC_API_BASE from env) -------
+# --- web on :$WEB_PORT (pnpm dev → scripts/next.mjs takes the exported WEB_PORT;
+# next.config.mjs reads API_HOST/API_PORT) ---------------------------------------
 log "starting web on :$WEB_PORT"
-(cd client && pnpm exec next dev -p "$WEB_PORT") &
+(cd client && pnpm dev) &
 WEB_PID=$!
 log "waiting for web :$WEB_PORT"
 web_up=0
 for _ in $(seq 1 60); do
-  curl -fsS "http://localhost:${WEB_PORT}" >/dev/null 2>&1 && { web_up=1; break; }
+  curl -fsS "${WEB_URL}" >/dev/null 2>&1 && { web_up=1; break; }
   kill -0 "$WEB_PID" 2>/dev/null || { echo "web process exited before becoming reachable"; exit 1; }
   sleep 1
 done
@@ -158,7 +163,7 @@ done
 log "web up"
 
 # --- run the flows; propagate the exit code through the trap -----------------
-log "running e2e flows against $E2E_BASE_URL"
+log "running e2e flows against $WEB_URL"
 set +e
 (cd e2e && npm test)
 E2E_CODE=$?

@@ -14,7 +14,7 @@ CLI (Rust + CDP) · **npm**. No Playwright, no LLM, no API keys.
 npm i -g agent-browser && agent-browser install   # once
 npm install
 ../scripts/dev.sh        # in another shell — full stack on a freshly seeded DB
-npm test                 # runs every specs/*.flow.json against E2E_BASE_URL (default :3000)
+npm test                 # runs every specs/*.flow.json against ${WEB_HOST}:${WEB_PORT} (both required)
 npm run e2e:hermetic     # ../scripts/e2e.sh — own ephemeral Postgres + API + web on alt ports
                          # (safe alongside your dev stack; local only, CI calls `npm test`)
 npm run typecheck
@@ -30,7 +30,7 @@ npm run typecheck
 
 - Each step's `cmd` goes verbatim to agent-browser; `wait --url` / `wait --text` **are** the assertions.
 - Locators are deterministic only: `--url`, `--text`, `find role|text|label`.
-- `{BASE}` in a command is replaced with `E2E_BASE_URL`.
+- `{BASE}` in a command is replaced with `${WEB_HOST}:${WEB_PORT}`.
 - Flows read seeded data only (`acme/payments-api`, PR #482, built-in agents) — never trigger a review/model call.
 
 ## Naming

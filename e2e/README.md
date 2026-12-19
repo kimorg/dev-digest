@@ -23,7 +23,7 @@ A spec lives in `specs/NN-name.flow.json`:
 }
 ```
 
-- `{BASE}` is replaced with `E2E_BASE_URL` (default `http://localhost:3000`).
+- `{BASE}` is replaced with `${WEB_HOST}:${WEB_PORT}` (both required; no default host in code).
 - Each `cmd` is passed verbatim to `agent-browser`. A non-zero exit fails the
   step and the flow — so `wait --text` / `wait --url` **are** the assertions
   (they time out and exit non-zero if the condition never holds).
@@ -75,12 +75,12 @@ above). Otherwise prefer the hermetic runner.
 
 ```sh
 ./scripts/dev.sh          # Postgres + API :3001 + web :3000 (seeded)
-cd e2e && npm install && npm test
+cd e2e && npm install && WEB_HOST=http://localhost WEB_PORT=3000 npm test
 ```
 
 Env knobs:
 
-- Runner: `E2E_BASE_URL`, `AGENT_BROWSER_BIN` (default `agent-browser`),
+- Runner: `WEB_HOST` + `WEB_PORT` (required), `AGENT_BROWSER_BIN` (default `agent-browser`),
   `E2E_STEP_TIMEOUT` (ms, default 60000).
 - Hermetic stack (`scripts/e2e.sh`): `E2E_PG_PORT` (5433), `E2E_API_PORT` (3101),
   `E2E_WEB_PORT` (3100), `E2E_PG_CONTAINER` (`devdigest-e2e-postgres`),

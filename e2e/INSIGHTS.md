@@ -73,6 +73,13 @@ so the Test Quality Reviewer shows "3 of 7 enabled"; `client/specs/003-skills.md
 `server/src/db/seed-skills.ts` · **Apply when:** adding/removing seeded skills — update
 `specs/09-agent-skills.flow.json` in the same change.
 
+### 2026-12-18 — the runner's origin is `${WEB_HOST}:${WEB_PORT}`; `E2E_BASE_URL` is gone and there is no default
+**Context:** removing hard-coded `http://localhost` from all packages. · **Insight:** `run.ts` exits 2 with
+`[e2e] WEB_HOST and WEB_PORT not set …` before any flow runs; e2e has no `.env`, so a bare `npm test` against the dev
+stack needs `WEB_HOST=http://localhost WEB_PORT=3000 npm test`. CI (`e2e-web.yml`) and `scripts/e2e.sh` export
+both (the latter from `E2E_WEB_HOST` / `E2E_WEB_PORT`). · **Evidence:** `e2e/run.ts` (`baseUrl`),
+`.github/workflows/e2e-web.yml` (`env:`), `scripts/e2e.sh` · **Apply when:** running flows by hand or adding a CI job.
+
 ## Tool & Library Notes
 
 _Quirks of dependencies, tools, CLIs and the environment._
@@ -127,6 +134,7 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 
 - 2026-10-28 — fix PR #7 e2e (flows 08/09): reproduce CI e2e failures on a prod build with a stderr-logging wrapper, flow 09 count is linked of ALL workspace skills, "No element found" on find…click, "Could not load skills" / "No repo selected" on repeated local runs = API 429
 - 2026-11-05 — /run-plan e2e runs (enabled skill count, throwaway worktrees): agents can't run e2e flows: the guard allows only `npm test` / `npm run test|typecheck`, the npm `install-scripts` warning for esbuild's postinstall is harmless
+- 2026-12-18 — host from env: the runner's origin is `${WEB_HOST}:${WEB_PORT}`; `E2E_BASE_URL` is gone and there is no default
 
 ## Open Questions
 

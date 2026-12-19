@@ -50,6 +50,49 @@ for dir in server client; do
     warn "created $dir/.env from .env.example — add your API keys (OPENAI/ANTHROPIC/GITHUB_TOKEN) in server/.env"
   fi
 done
+# URLs are ${*_HOST}:${*_PORT} with no default host in code: an older .env may lack
+# the keys, so append any that are missing from .env.example (existing values win).
+backfill_env() { # <dir> <KEY>...
+  local dir="$1" key line; shift
+  for key in "$@"; do
+    grep -q "^${key}=" "$dir/.env" && continue
+    line="$(grep -m1 "^${key}=" "$dir/.env.example" || true)"
+    [ -n "$line" ] || continue
+    [ -z "$(tail -c1 "$dir/.env")" ] || printf '\n' >> "$dir/.env"   # no newline at EOF
+    printf '%s\n' "$line" >> "$dir/.env"
+    warn "added $line to $dir/.env (from .env.example)"
+  done
+}
+backfill_env server API_HOST WEB_HOST
+
+# The web app and the API must agree, or every browser request fails CORS: the
+# client calls ${API_HOST}:${API_PORT}, the API allows only ${WEB_HOST}:${WEB_PORT}.
+# Source of truth: the shell, else server/.env, else the config defaults. Exported,
+# they win over both .env files (dotenv / Next never override set env) in this run.
+env_get() { sed -n "s/^$2=//p" "$1" | tail -1; }
+API_HOST="${API_HOST:-$(env_get server/.env API_HOST)}"; API_HOST="${API_HOST%/}"
+WEB_HOST="${WEB_HOST:-$(env_get server/.env WEB_HOST)}"; WEB_HOST="${WEB_HOST%/}"
+API_PORT="${API_PORT:-$(env_get server/.env API_PORT)}"; API_PORT="${API_PORT:-3001}"
+WEB_PORT="${WEB_PORT:-$(env_get server/.env WEB_PORT)}"; WEB_PORT="${WEB_PORT:-3000}"
+export API_HOST API_PORT WEB_HOST WEB_PORT
+# client/.env serves a bare `pnpm dev` in client/: fill what is missing from the
+# values above (not from client/.env.example — its API_PORT may not be this API's),
+# warn where it disagrees, drop the NEXT_PUBLIC_API_BASE of older layouts (ignored).
+for key in API_HOST API_PORT WEB_PORT; do
+  have="$(env_get client/.env "$key")"
+  if [ -z "$have" ] && ! grep -q "^${key}=" client/.env; then
+    [ -z "$(tail -c1 client/.env)" ] || printf '\n' >> client/.env
+    printf '%s=%s\n' "$key" "${!key}" >> client/.env
+    warn "added ${key}=${!key} to client/.env (from server/.env)"
+  elif [ "${have%/}" != "${!key}" ]; then
+    warn "client/.env has ${key}=${have}, the API uses ${!key} — this run uses ${!key}; a bare 'pnpm dev' in client/ would not"
+  fi
+done
+if grep -q '^NEXT_PUBLIC_API_BASE=' client/.env; then
+  tmp="$(mktemp)"; grep -v '^NEXT_PUBLIC_API_BASE=' client/.env > "$tmp" || true
+  cat "$tmp" > client/.env; rm -f "$tmp"
+  warn "removed NEXT_PUBLIC_API_BASE from client/.env (replaced by API_HOST:API_PORT)"
+fi
 
 # --- Postgres ----------------------------------------------------------------
 # The container name is fixed (container_name: devdigest-postgres), so if one is
@@ -107,12 +150,12 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-log "starting API on :3001 (server)"
+log "starting API on ${API_HOST}:${API_PORT} (server)"
 (cd server && pnpm dev) &
 SERVER_PID=$!
 
 if [ "$RUN_CLIENT" -eq 1 ]; then
-  log "starting web on :3000 (client) — Ctrl-C to stop both"
+  log "starting web on ${WEB_HOST}:${WEB_PORT} (client) — Ctrl-C to stop both"
   (cd client && pnpm dev)
 else
   log "API running (PID $SERVER_PID) — Ctrl-C to stop"

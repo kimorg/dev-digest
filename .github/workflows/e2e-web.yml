@@ -32,8 +32,15 @@ concurrency:
 
 env:
   DATABASE_URL: postgres://devdigest:devdigest@localhost:5432/devdigest
-  NEXT_PUBLIC_API_BASE: http://localhost:3001
-  E2E_BASE_URL: http://localhost:3000
+  # Hosts are scheme + host without port; every URL is ${*_HOST}:${*_PORT}
+  # (API base in client/next.config.mjs, CORS origin in server config, e2e origin).
+  # localhost is not a placeholder: this job starts Postgres, the API, the web app
+  # and the browser on the same runner VM, so the runner's loopback IS their host.
+  # The code has no default host, so CI must state it — once, here.
+  API_HOST: http://localhost
+  API_PORT: 3001
+  WEB_HOST: http://localhost
+  WEB_PORT: 3000
 
 jobs:
   e2e:
@@ -79,33 +86,33 @@ jobs:
         working-directory: reviewer-core
         run: npm ci
 
-      - name: Start API (:3001)
+      - name: Start API (:${{ env.API_PORT }})
         working-directory: server
         run: |
-          # tsx directly (not `pnpm start`): the committed package.json's start
-          # is `node dist/server.js`, which would need a build first. tsx runs
-          # the TS entrypoint as dev does. (server/package.json is skip-worktree.)
-          nohup pnpm exec tsx src/server.ts > "$RUNNER_TEMP/api.log" 2>&1 &
+          # `pnpm run serve` = tsx without watch (not `pnpm start`: it is
+          # `node dist/server.js`, which needs a build first). tsx runs the TS
+          # entrypoint as dev does.
+          nohup pnpm run serve > "$RUNNER_TEMP/api.log" 2>&1 &
           echo "waiting for API /health…"
           for i in $(seq 1 30); do
-            curl -fsS http://localhost:3001/health >/dev/null 2>&1 && { echo "api up"; break; }
+            curl -fsS "${API_HOST}:${API_PORT}/health" >/dev/null 2>&1 && { echo "api up"; break; }
             sleep 2
           done
-          curl -fsS http://localhost:3001/health || { echo "::error::API never became healthy"; cat "$RUNNER_TEMP/api.log"; exit 1; }
+          curl -fsS "${API_HOST}:${API_PORT}/health" || { echo "::error::API never became healthy"; cat "$RUNNER_TEMP/api.log"; exit 1; }
 
       # --- Web: build against the API, then serve in the background ---
-      - name: Build + start web (:3000)
+      - name: Build + start web (:${{ env.WEB_PORT }})
         working-directory: client
         run: |
           pnpm install --frozen-lockfile
           pnpm build
           nohup pnpm start > "$RUNNER_TEMP/web.log" 2>&1 &
-          echo "waiting for web :3000…"
+          echo "waiting for web ${WEB_HOST}:${WEB_PORT}…"
           for i in $(seq 1 30); do
-            curl -fsS http://localhost:3000 >/dev/null 2>&1 && { echo "web up"; break; }
+            curl -fsS "${WEB_HOST}:${WEB_PORT}" >/dev/null 2>&1 && { echo "web up"; break; }
             sleep 2
           done
-          curl -fsS http://localhost:3000 >/dev/null 2>&1 || { echo "::error::web never became reachable"; cat "$RUNNER_TEMP/web.log"; exit 1; }
+          curl -fsS "${WEB_HOST}:${WEB_PORT}" >/dev/null 2>&1 || { echo "::error::web never became reachable"; cat "$RUNNER_TEMP/web.log"; exit 1; }
 
       # --- agent-browser CLI (Rust + CDP) + Chrome for Testing ---
       - name: Install agent-browser

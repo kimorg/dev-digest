@@ -18,7 +18,7 @@ speak raw JSON-RPC over `InMemoryTransport` (`test/mcp-client.ts`).
 
 ```sh
 npm install
-npm start              # tsx src/index.ts (what .mcp.json runs; the API must be up on DEVDIGEST_API_URL)
+npm start              # tsx src/index.ts (what .mcp.json runs; the API must be up — URL: README → Environment)
 npm run typecheck      # src + test (tsconfig.test.json)
 npm test               # hermetic: API mocked, no Docker, no LLM, no live server
 ```
@@ -31,7 +31,8 @@ Manual testing (optional): MCP Inspector web UI via `../scripts/mcp-inspector.sh
 - `src/ports.ts` (`DevDigestApi`) · `resolve.ts` · `run-and-wait.ts` · `service.ts` — application
 - `src/adapters/http-api.ts` — infrastructure: the only `fetch`
 - `src/tools/*.ts` — presentation: one `register<X>` per tool, one service call each
-- `src/server.ts` · `index.ts` · `config.ts` — composition (env is read only here)
+- `src/server.ts` · `index.ts` · `config.ts` · `project-env.ts` — composition (env and the checkout's
+  `server/.env` are read only here; from `server/.env` only `API_HOST` and `API_PORT`, as text — never an import)
 
 ## Conventions
 

@@ -4,6 +4,23 @@ import { homedir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
 
 /**
+ * Scheme + host of a service, WITHOUT port or path (`http://localhost`,
+ * `https://devdigest.example.com`). Required — there is deliberately no default
+ * host in code: each environment sets it, and the port is appended from
+ * `API_PORT` / `WEB_PORT` (`${HOST}:${PORT}`).
+ */
+const HostUrl = z
+  .string({ required_error: 'is required: scheme + host without port (see server/.env.example)' })
+  .url()
+  .refine((v) => {
+    // Refinements still run after a failed .url() check, so parse defensively.
+    if (!URL.canParse(v)) return false;
+    const u = new URL(v);
+    return u.port === '' && u.pathname === '/' && !u.search && !u.hash;
+  }, 'must be scheme + host only — no port, path or query (the port comes from *_PORT)')
+  .transform((v) => v.replace(/\/+$/, ''));
+
+/**
  * Central, zod-validated environment config. Loaded once at startup.
  *
  * NOTE: secret keys (OPENAI/ANTHROPIC/OPENROUTER/GITHUB_TOKEN) are deliberately
@@ -26,6 +43,8 @@ const EnvSchema = z.object({
   // Note: even when on, sections only populate once the repo is indexed; an
   // unindexed repo degrades gracefully. Per-agent override: agents.repo_intel.
   REPO_INTEL_ENABLED: z.string().optional(),
+  API_HOST: HostUrl,
+  WEB_HOST: HostUrl,
   API_PORT: z.coerce.number().int().default(3001),
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
@@ -48,7 +67,9 @@ export type AppConfig = {
   secretsPath: string;
   nodeEnv: 'development' | 'test' | 'production';
   logLevel: string;
-  /** Allowed CORS origin for the Next.js dev server. */
+  /** Public origin of this API: `${API_HOST}:${API_PORT}`. */
+  apiOrigin: string;
+  /** Allowed CORS origin of the web app: `${WEB_HOST}:${WEB_PORT}`. */
   webOrigin: string;
   /** Whether memory/RAG embeddings (OpenAI) are enabled. Default false. */
   embeddingsEnabled: boolean;
@@ -64,7 +85,12 @@ export type AppConfig = {
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = EnvSchema.parse(env);
+  const result = EnvSchema.safeParse(env);
+  if (!result.success) {
+    const detail = result.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ');
+    throw new Error(`Invalid server environment (server/.env): ${detail}`);
+  }
+  const parsed = result.data;
   const cloneDirRaw =
     parsed.DEVDIGEST_CLONE_DIR ?? join(homedir(), '.devdigest', 'workspace');
   const cloneDir = isAbsolute(cloneDirRaw) ? cloneDirRaw : resolve(process.cwd(), cloneDirRaw);
@@ -76,7 +102,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     secretsPath: join(homedir(), '.devdigest', 'secrets.json'),
     nodeEnv: parsed.NODE_ENV,
     logLevel: parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'test' ? 'silent' : 'info'),
-    webOrigin: `http://localhost:${parsed.WEB_PORT}`,
+    apiOrigin: `${parsed.API_HOST}:${parsed.API_PORT}`,
+    webOrigin: `${parsed.WEB_HOST}:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
   };

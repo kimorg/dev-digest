@@ -13,7 +13,8 @@ Vitest + React Testing Library + jsdom · pnpm.
 
 ```sh
 pnpm install
-pnpm dev         # :3000 — needs the API on :3001 (../scripts/dev.sh)
+pnpm dev         # on WEB_PORT (client/.env or exported; required) — needs the API (../scripts/dev.sh)
+pnpm start       # same port rule, serves a `pnpm build`
 pnpm test        # vitest + jsdom, fetch mocked — no API needed
 pnpm typecheck
 ```
@@ -33,7 +34,11 @@ pnpm typecheck
 - User-visible text goes into `messages/en/*.json`, not inline strings.
 - New component = `_components/<Name>/` folder with its own test; nested components nest the same way.
 - Reuse primitives from `@devdigest/ui` before writing new ones.
-- API base URL comes from `NEXT_PUBLIC_API_BASE` (default `http://localhost:3001`).
+- API base URL is `${API_HOST}:${API_PORT}` from `client/.env`, composed in `next.config.mjs` into
+  `NEXT_PUBLIC_API_BASE` (inlined at build). No default host: `next dev` / `next build` fail without them.
+- `pnpm dev` / `pnpm start` go through `scripts/next.mjs`: Next picks its port before it reads `.env`, so the
+  wrapper loads `client/.env` (exported values win), requires `WEB_PORT` and passes it as `-p`. Never pass
+  `-p` yourself or call `next dev` directly from scripts — export `WEB_PORT` and run `pnpm dev`.
 
 ## Naming
 

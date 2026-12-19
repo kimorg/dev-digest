@@ -21,6 +21,8 @@ describe('stdio entry point', () => {
       const msg = JSON.parse(line) as Record<string, any>;
       if (typeof msg.id === 'number') waiters.get(msg.id)?.(msg);
     });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
     const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
 
     const send = (msg: object) => child.stdin.write(`${JSON.stringify(msg)}\n`);
@@ -53,6 +55,8 @@ describe('stdio entry point', () => {
     expect(unreachable.result.content[0].text).toContain('./scripts/dev.sh');
 
     for (const line of lines) expect(JSON.parse(line).jsonrpc).toBe('2.0');
+    // The startup line (stderr, never stdout) names the API URL and where it came from.
+    expect(stderr).toContain('ready — API at http://127.0.0.1:1 (from DEVDIGEST_API_URL)');
 
     const closedAt = Date.now();
     child.stdin.end();

@@ -13,7 +13,8 @@ Vitest + testcontainers · pnpm.
 
 ```sh
 pnpm install
-pnpm dev                                              # :3001 (tsx watch)
+pnpm dev                                              # :API_PORT (tsx watch)
+pnpm run serve                                        # same, without watch (scripts/e2e.sh, CI e2e)
 pnpm typecheck                                        # src + test (tsconfig.test.json); build uses tsconfig.json
 pnpm exec vitest run --exclude '**/*.it.test.ts'      # unit — hermetic, no Docker
 pnpm exec vitest run .it.test                         # integration — needs Docker
