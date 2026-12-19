@@ -11,6 +11,20 @@ import { MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
 const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
 
 describe('routes (no DB)', () => {
+  it('CORS allows the web origin on a default port — the browser sends Origin without :443', async () => {
+    const prod = loadConfig({
+      ...process.env, NODE_ENV: 'test', WEB_HOST: 'https://app.example.com', WEB_PORT: '443',
+    } as NodeJS.ProcessEnv);
+    const app = await buildApp({ config: prod });
+    const res = await app.inject({
+      method: 'OPTIONS',
+      url: '/health',
+      headers: { origin: 'https://app.example.com', 'access-control-request-method': 'GET' },
+    });
+    expect(res.headers['access-control-allow-origin']).toBe('https://app.example.com');
+    await app.close();
+  });
+
   it('GET /health → ok', async () => {
     const app = await buildApp({ config });
     const res = await app.inject({ method: 'GET', url: '/health' });

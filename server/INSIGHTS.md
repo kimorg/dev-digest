@@ -487,6 +487,15 @@ specific domain error, or a table has more than one unique index.
 ### 2026-12-18 — Zod `.refine()` still runs after a failed `.url()`: guard `new URL` with `URL.canParse`
 See `mcp/INSIGHTS.md` → "Zod `.refine()` still runs after a failed `.url()`: guard `new URL` with `URL.canParse`".
 
+### 2026-12-19 — Browsers drop the default port from `Origin`; `@fastify/cors` compares strings exactly
+**Context:** prod-readiness of the env-composed CORS origin. · **Insight:** `https://app` + `WEB_PORT=443` composed as
+a template gave `https://app:443`, while the browser sends `Origin: https://app` — every UI request would fail CORS.
+It never shows in dev, CI or worktrees: their ports (3000, 3100, 30x0) are non-default, so both strings carry the port.
+Compose origins with `new URL(host)` + `url.port = port` + `url.origin`, which drops 443/80 for their scheme. ·
+**Evidence:** `server/src/platform/config.ts` (`originOf`), `server/src/app.ts:94`, preflight case in
+`server/test/routes-smoke.test.ts` (fails with the template) · **Apply when:** building any origin or allowlist entry
+from host + port.
+
 ## Recurring Errors & Fixes
 
 _An error that keeps coming back — quote its text — and the fix._
@@ -535,6 +544,7 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-12-18 — host from env, no hard-coded localhost: `API_HOST` / `WEB_HOST` are required by `loadConfig`: every test, CI job and old `.env` needs them, Zod `.refine()` still runs after a failed `.url()`: guard `new URL` with `URL.canParse`
 - 2026-12-18 — package scripts as the one launch path (`pnpm dev` / `serve`): `pnpm start` (`node dist/server.js`) cannot boot the API: run it with tsx (`pnpm run serve`)
 - 2026-12-19 — test host defaults instead of CI env: Tests get `API_HOST` / `WEB_HOST` from the vitest setup file, not from CI workflow `env`
+- 2026-12-19 — CORS origin on 443/80: Browsers drop the default port from `Origin`; `@fastify/cors` compares strings exactly
 
 ## Open Questions
 

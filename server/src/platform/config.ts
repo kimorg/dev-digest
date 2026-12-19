@@ -45,8 +45,9 @@ const EnvSchema = z.object({
   REPO_INTEL_ENABLED: z.string().optional(),
   API_HOST: HostUrl,
   WEB_HOST: HostUrl,
-  API_PORT: z.coerce.number().int().default(3001),
-  WEB_PORT: z.coerce.number().int().default(3000),
+  // 1–65535: originOf() relies on it — the URL port setter silently ignores an invalid port.
+  API_PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
+  WEB_PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
@@ -67,9 +68,9 @@ export type AppConfig = {
   secretsPath: string;
   nodeEnv: 'development' | 'test' | 'production';
   logLevel: string;
-  /** Public origin of this API: `${API_HOST}:${API_PORT}`. */
+  /** Public origin of this API: `${API_HOST}:${API_PORT}` (default port dropped). */
   apiOrigin: string;
-  /** Allowed CORS origin of the web app: `${WEB_HOST}:${WEB_PORT}`. */
+  /** Allowed CORS origin of the web app: `${WEB_HOST}:${WEB_PORT}`, as browsers send it (default port dropped). */
   webOrigin: string;
   /** Whether memory/RAG embeddings (OpenAI) are enabled. Default false. */
   embeddingsEnabled: boolean;
@@ -83,6 +84,17 @@ export type AppConfig = {
   /** Per-case eval timeout override (ms); tests shorten the 120 s default. Not read from env. */
   evalCaseTimeoutMs?: number;
 };
+
+/**
+ * `${host}:${port}` as the browser writes it in `Origin`: through `URL`, so the
+ * scheme's default port is dropped (`https://x` + 443 → `https://x`). A plain
+ * template would keep `:443`, and the CORS allowlist compares strings exactly.
+ */
+function originOf(host: string, port: number): string {
+  const url = new URL(host);
+  url.port = String(port);
+  return url.origin;
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const result = EnvSchema.safeParse(env);
@@ -102,8 +114,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     secretsPath: join(homedir(), '.devdigest', 'secrets.json'),
     nodeEnv: parsed.NODE_ENV,
     logLevel: parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'test' ? 'silent' : 'info'),
-    apiOrigin: `${parsed.API_HOST}:${parsed.API_PORT}`,
-    webOrigin: `${parsed.WEB_HOST}:${parsed.WEB_PORT}`,
+    apiOrigin: originOf(parsed.API_HOST, parsed.API_PORT),
+    webOrigin: originOf(parsed.WEB_HOST, parsed.WEB_PORT),
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
   };
