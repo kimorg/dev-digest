@@ -12,6 +12,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['test/**/*.test.ts', 'src/**/*.test.ts'],
+    // Required hosts for loadConfig when there is no server/.env (CI, fresh clone).
+    setupFiles: ['test/setup-env.ts'],
     // Testcontainers integration tests can be slow to spin up Postgres.
     testTimeout: 120_000,
     hookTimeout: 120_000,

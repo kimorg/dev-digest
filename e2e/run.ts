@@ -9,7 +9,8 @@
  * the flow. We add only light substring checks on top.
  *
  * Env:
- *   E2E_BASE_URL       web app origin (default http://localhost:3000)
+ *   WEB_HOST           web app scheme + host, no port (required, e.g. from CI / scripts/e2e.sh)
+ *   WEB_PORT           web app port (required) — the origin is `${WEB_HOST}:${WEB_PORT}`
  *   AGENT_BROWSER_BIN  binary name/path (default "agent-browser")
  *   E2E_STEP_TIMEOUT   per-command timeout in ms (default 60000)
  *
@@ -36,7 +37,19 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SPECS_DIR = join(HERE, "specs");
 const RESULTS_DIR = join(HERE, "test-results");
 
-const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+/** Web app origin `${WEB_HOST}:${WEB_PORT}`. No default host in code: both must be set. */
+function baseUrl(): string {
+  const host = process.env.WEB_HOST?.trim().replace(/\/+$/, "");
+  const port = process.env.WEB_PORT?.trim();
+  if (!host || !port) {
+    const missing = [!host && "WEB_HOST", !port && "WEB_PORT"].filter(Boolean).join(" and ");
+    console.error(`[e2e] ${missing} not set — the flows run against \${WEB_HOST}:\${WEB_PORT}`);
+    process.exit(2);
+  }
+  return `${host}:${port}`;
+}
+
+const BASE = baseUrl();
 const BIN = process.env.AGENT_BROWSER_BIN ?? "agent-browser";
 const STEP_TIMEOUT = Number(process.env.E2E_STEP_TIMEOUT ?? 60_000);
 

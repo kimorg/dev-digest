@@ -5,7 +5,7 @@ deterministic browser flow. The runner only picks up `*.flow.json`, so this READ
 
 - File name: `NN-short-name.flow.json`; flows run in name order against one browser session.
 - Each step: `{ "cmd": [...agent-browser args], "label": "…", "assert"?: { "stdoutIncludes": "…" } }`
-- `{BASE}` → `E2E_BASE_URL`. `wait --url` / `wait --text` are the assertions.
+- `{BASE}` → `${WEB_HOST}:${WEB_PORT}`. `wait --url` / `wait --text` are the assertions.
 - Only deterministic locators; only seeded, read-only data.
 
 Full format and examples: [../README.md](../README.md).

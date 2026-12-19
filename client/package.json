@@ -3,9 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3000",
+    "dev": "node scripts/next.mjs dev",
     "build": "next build",
-    "start": "next start -p 3000",
+    "start": "node scripts/next.mjs start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

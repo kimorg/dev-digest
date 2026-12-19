@@ -123,6 +123,16 @@ moves the workspace check into the same transaction. · **Evidence:**
 `server/test/project-context.it.test.ts` ("concurrent PUTs of one list …") · **Apply when:** a repository
 replaces a whole child list (agent skills, context docs, any join table) by delete + insert.
 
+### 2026-12-18 — `pnpm start` (`node dist/server.js`) cannot boot the API: run it with tsx (`pnpm run serve`)
+**Context:** checking whether package scripts can replace the direct launches in `scripts/*.sh` (prod deploy prep). ·
+**Insight:** `pnpm build` (tsc) succeeds, but (1) the `../reviewer-core` path alias widens the common root, so
+the entry lands in `dist/server/src/server.js` — `dist/server.js` does not exist; (2) run from there, Node ESM stops
+at `ERR_MODULE_NOT_FOUND … dist/server/src/db/schema/core`, because `src/db/schema*` imports are extensionless on
+purpose (drizzle-kit); (3) tsc does not rewrite the `@devdigest/*` aliases either. CI and `scripts/e2e.sh` therefore
+use `pnpm run serve` (`tsx src/server.ts`). A real production start needs a bundler (tsup/esbuild) or tsx in prod. ·
+**Evidence:** `server/package.json` (`build`, `start`, `serve`), `server/tsconfig.json:21-26`, built to a scratch
+`--outDir` and run with `node` · **Apply when:** deploying the API, or touching `build` / `start`.
+
 ## Codebase Patterns
 
 _Conventions and architectural decisions (with the reason) that the code doesn't explain._
@@ -321,6 +331,28 @@ already takes `Container`, pass the facade as an explicit constructor option —
 `server/src/modules/agents/service.ts:59,81`, `server/src/modules/evals/types.ts:126`, `server/src/platform/container.ts:178` ·
 **Apply when:** one module's delete must also delete another module's rows atomically.
 
+### 2026-12-18 — `API_HOST` / `WEB_HOST` are required by `loadConfig`: every test, CI job and old `.env` needs them
+**Context:** removing hard-coded `http://localhost` (prod deploy). · **Insight:** there is deliberately no default
+host in code: `apiOrigin = ${API_HOST}:${API_PORT}`, CORS `webOrigin = ${WEB_HOST}:${WEB_PORT}`; a missing or
+non-bare host (`localhost`, `http://x:3001`, `http://x/api`) throws `Invalid server environment (server/.env): …`
+at `loadConfig`. Every test that builds the app reads `process.env`, so CI's `server-unit.yml` /
+`server-integration.yml` set both at workflow level (CI has no `server/.env`), and a local `.env` created before
+2026-12-18 lacks them — `scripts/dev.sh` backfills them from `.env.example`, a bare `pnpm dev` does not. ·
+**Evidence:** `server/src/platform/config.ts` (`HostUrl`), `server/test/config.test.ts`, `scripts/dev.sh`
+(`backfill_env`) · **Apply when:** adding a URL to the config, a new CI job or a test that calls `loadConfig`, or the
+API dies at boot with "API_HOST is required".
+
+### 2026-12-19 — Tests get `API_HOST` / `WEB_HOST` from the vitest setup file, not from CI workflow `env`
+**Context:** removing the hard-coded `localhost` env blocks from `server-unit.yml` / `server-integration.yml`. ·
+**Insight:** Supersedes: "`API_HOST` / `WEB_HOST` are required by `loadConfig`: every test, CI job and old `.env` needs
+them" — for tests only. `test/setup-env.ts` (vitest `setupFiles`) sets both with `??=`, so `pnpm test` works with no
+`server/.env` (CI, fresh clone) and the server workflows declare nothing. It runs before any test imports
+`config.ts`, and `dotenv` never overrides a set var, so in tests a local `.env`'s hosts are ignored unless the shell
+exports them — harmless, tests never reach those hosts. The e2e job still sets them: there they are the real address
+of the processes it starts on the runner. · **Evidence:** `server/test/setup-env.ts`, `server/vitest.config.ts`
+(`setupFiles`); unit lane 333/333 green with `.env` moved away and `env -u API_HOST -u WEB_HOST` · **Apply when:**
+a new required env var breaks tests or tempts a CI-only `env:` block — add a test default there instead.
+
 ## Tool & Library Notes
 
 _Quirks of dependencies, tools, CLIs and the environment._
@@ -452,6 +484,18 @@ errors instead of a check-then-insert race. Verified by the 409 cases of T-10/T-
 **Evidence:** `server/src/modules/evals/helpers.ts:77-85` (`uniqueViolationOf`) · **Apply when:** a 23505 must become a
 specific domain error, or a table has more than one unique index.
 
+### 2026-12-18 — Zod `.refine()` still runs after a failed `.url()`: guard `new URL` with `URL.canParse`
+See `mcp/INSIGHTS.md` → "Zod `.refine()` still runs after a failed `.url()`: guard `new URL` with `URL.canParse`".
+
+### 2026-12-19 — Browsers drop the default port from `Origin`; `@fastify/cors` compares strings exactly
+**Context:** prod-readiness of the env-composed CORS origin. · **Insight:** `https://app` + `WEB_PORT=443` composed as
+a template gave `https://app:443`, while the browser sends `Origin: https://app` — every UI request would fail CORS.
+It never shows in dev, CI or worktrees: their ports (3000, 3100, 30x0) are non-default, so both strings carry the port.
+Compose origins with `new URL(host)` + `url.port = port` + `url.origin`, which drops 443/80 for their scheme. ·
+**Evidence:** `server/src/platform/config.ts` (`originOf`), `server/src/app.ts:94`, preflight case in
+`server/test/routes-smoke.test.ts` (fails with the template) · **Apply when:** building any origin or allowlist entry
+from host + port.
+
 ## Recurring Errors & Fixes
 
 _An error that keeps coming back — quote its text — and the fix._
@@ -497,6 +541,10 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-11-11 — OpenRouter 402 on conventions Re-scan with BYOK: pointer "OpenRouter 402 "can only afford N" on conventions / intent / brief calls"
 - 2026-12-03 — plan 009 eval pipeline (/run-plan): eval it-tests: wipe `eval_suite_runs` + `eval_cases` in `beforeEach`; per-route rate limits need `nodeEnv: 'development'`, cross-module cleanup in one transaction: owner repo takes a `beforeDelete(tx)` hook, the other module exposes a facade with an opaque `tx`, postgres-js 23505 carries the index name in `constraint_name` (or `cause.constraint_name`)
 - 2026-12-03 — plan 009 verification fixes (AC-101, T-13, db:generate/db:seed): the full `.it.test` lane can report "18 skipped" and still exit green
+- 2026-12-18 — host from env, no hard-coded localhost: `API_HOST` / `WEB_HOST` are required by `loadConfig`: every test, CI job and old `.env` needs them, Zod `.refine()` still runs after a failed `.url()`: guard `new URL` with `URL.canParse`
+- 2026-12-18 — package scripts as the one launch path (`pnpm dev` / `serve`): `pnpm start` (`node dist/server.js`) cannot boot the API: run it with tsx (`pnpm run serve`)
+- 2026-12-19 — test host defaults instead of CI env: Tests get `API_HOST` / `WEB_HOST` from the vitest setup file, not from CI workflow `env`
+- 2026-12-19 — CORS origin on 443/80: Browsers drop the default port from `Origin`; `@fastify/cors` compares strings exactly
 
 ## Open Questions
 

@@ -49,9 +49,27 @@ shares. Every finding is guaranteed at least 100 characters of rationale. When a
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DEVDIGEST_API_URL` | `http://localhost:3001` | API base URL |
+| `DEVDIGEST_API_URL` | see below | API base URL (explicit override) |
 | `DEVDIGEST_MCP_RUN_TIMEOUT_MS` | `110000` | How long `run_agent_on_pr` waits |
 | `DEVDIGEST_MCP_POLL_MS` | `3000` (min `1000`) | Run polling interval |
+
+The API URL is resolved once at startup; the first match wins:
+
+1. `DEVDIGEST_API_URL`, if set and not empty.
+2. `API_HOST` + `API_PORT` of `server/.env` in the checkout this MCP code lives in → `<API_HOST>:<API_PORT>`.
+   The file is found relative to `mcp/src/`, so every git worktree talks to its own API
+   (`../scripts/worktree.sh` writes both there) with no per-worktree MCP config. Only one of the two set,
+   or an invalid value, is a startup error that names the key.
+
+There is no default URL in code: with neither source the server exits with
+`No API URL: set DEVDIGEST_API_URL, or API_HOST and API_PORT in server/.env`.
+
+The root `.mcp.json` passes `"DEVDIGEST_API_URL": "${DEVDIGEST_API_URL:-}"`: Claude Code expands it from the
+environment `claude` was started with, and an unset variable becomes an empty string, i.e. "not set" (step 2
+applies). A client that does not expand `${…}` (MCP Inspector 2.13.0 with `--config ../.mcp.json`) passes the
+reference through as text; a value that is a whole `${…}` reference counts as unset too, with a
+`[devdigest-mcp] warning: …` line on stderr. The startup line on stderr names the URL and its source, e.g.
+`[devdigest-mcp] ready — API at http://localhost:3011 (from API_HOST + API_PORT in …/server/.env)`.
 
 ## Commands
 
@@ -75,8 +93,9 @@ Inspector is a manual tool: not a dependency, not used by tests or CI.
 ./scripts/mcp-inspector.sh --tui    # extra flags go to Inspector as is
 ```
 
-The script checks Node ≥ 22.19, runs `npm ci` in `mcp/` if deps are missing, warns when the API at
-`http://localhost:3001/health` is down, then runs Inspector 2.13.0 with `inspector.json`. It starts only Inspector and
+The script checks Node ≥ 22.19, runs `npm ci` in `mcp/` if deps are missing, warns when the API the MCP server will
+use (`API_HOST:API_PORT` of `server/.env`) is not set or fails `/health`, then runs Inspector 2.13.0 with
+`inspector.json`. It starts only Inspector and
 the MCP server it spawns. `./scripts/dev.sh` never starts either of them. In the UI, connect to `devdigest` and list its
 tools. Ctrl-C stops both. Everything below is what the script runs, done by hand.
 
@@ -84,6 +103,9 @@ tools. Ctrl-C stops both. Everything below is what the script runs, done by hand
   `npx @modelcontextprotocol/inspector@2.13.0 --config inspector.json`
 - [`inspector.json`](inspector.json) is Inspector-only: it launches `node_modules/.bin/tsx src/index.ts` directly
   (no npm wrapper on stdout) and sets `requestTimeout: 150000`, longer than the 110 s `run_agent_on_pr` wait.
+  It sets no API URL, so the server resolves it as described in [Environment](#environment) — in a git worktree it
+  talks to that worktree's API. Inspector does not forward `DEVDIGEST_API_URL` from your shell; override it with
+  `-e DEVDIGEST_API_URL=http://host:port` on the Inspector command line.
   `--config` opens the file read-only, so nothing is written to `~/.mcp-inspector/secrets.json`. Paths are relative
   to `mcp/`.
 - Three modes:

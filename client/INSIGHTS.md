@@ -76,6 +76,18 @@ list looks during a drag.
 
 _Dead ends and anti-patterns — what was tried and why it failed. The most skipped section, and the most valuable._
 
+### 2026-12-18 — client `API_PORT` backfilled from `client/.env.example` breaks every non-3001 stack with CORS
+**Context:** checking that old `client/.env` files (only `NEXT_PUBLIC_API_BASE`, from before `API_HOST:API_PORT`)
+still reach their own API. · **Insight:** filling a missing client `API_PORT` from `client/.env.example` gives `3001`
+whatever port the API of that checkout listens on; reproduced on a worktree-style env (API `:3011`, web `:3010`): the
+web app called `:3001`, which is down or the main API that allows only origin `:3000` → every browser request fails.
+The client's `API_HOST`/`API_PORT` (and `WEB_PORT`) must come from the API's own `server/.env` (or be exported for
+the run). `scripts/dev.sh` now exports all four from shell → `server/.env` → defaults and fills `client/.env` from
+them; `worktree.sh` sets them from `server/.env`. A stale `NEXT_PUBLIC_API_BASE` is ignored (`next.config.mjs`
+overwrites it), verified in a `next dev` page chunk. · **Evidence:** `scripts/dev.sh` (env block after
+`backfill_env server`), `scripts/worktree.sh` (`sync_env`), `client/next.config.mjs` (`apiBase`) · **Apply when:**
+a script writes or backfills `client/.env`, or the UI on a non-default port shows CORS / "Cannot reach the engine".
+
 ## Codebase Patterns
 
 _Conventions and architectural decisions (with the reason) that the code doesn't explain._
@@ -464,6 +476,16 @@ modal keeps the opener captured from the click (`useFocusTrap(…, restoreFocusT
 take no `ref`. · **Evidence:** `client/src/app/eval/[agentId]/_components/CompareRunsModal/CompareRunsModal.test.tsx:37,153`,
 `client/src/lib/use-focus-trap.ts` · **Apply when:** testing focus trap / focus restore of any modal.
 
+### 2026-12-18 — `next.config.mjs` sees `client/.env`: Next loads env files before importing the config
+**Context:** composing the API base from `API_HOST` + `API_PORT` in `next.config.mjs`. · **Insight:** Next's
+`loadConfig` calls `loadEnvConfig(dir, …)` before it imports `next.config.mjs`, so plain (non-`NEXT_PUBLIC_`)
+vars from `client/.env` are readable there; the config composes them into `env.NEXT_PUBLIC_API_BASE`, which is
+inlined into the bundle at **build** time and throws (stopping `next dev` / `next build`) when either is unset.
+Already exported shell values win over `.env` (`scripts/e2e.sh`, `worktree.sh run` rely on it). Vitest never loads
+`next.config.mjs`, so in tests `API_BASE` is `""` and fetch mocks see relative paths. ·
+**Evidence:** `client/node_modules/next/dist/server/config.js:1049`, `client/next.config.mjs` (`apiBase`),
+`client/src/lib/api.ts:6` · **Apply when:** adding a build-time setting or changing where the API URL comes from.
+
 ## Recurring Errors & Fixes
 
 _An error that keeps coming back — quote its text — and the fix._
@@ -541,6 +563,8 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-12-03 — plan 009 eval pipeline (/run-plan): `EvalMetricTile`'s test id is derived from its label: "Citation" and "Citation accuracy" are different ids, jsdom `fireEvent.click` does not move focus: focus the opener yourself before testing focus return
 - 2026-12-03 — plan 009 verification fixes (AC-101, EC-4, AC-109): `@devdigest/ui` `LineChart`: `null` is a skipped point, a missing index is plotted as 0
 - 2026-12-04 — PR self-review fix (eval run selection): URL-filter change keeps the view mounted, so row selection must be derived from the listed rows
+- 2026-12-18 — API base from `API_HOST:API_PORT`: `next.config.mjs` sees `client/.env`: Next loads env files before importing the config
+- 2026-12-18 — CORS check of dev.sh / worktree.sh / e2e.sh env wiring: client `API_PORT` backfilled from `client/.env.example` breaks every non-3001 stack with CORS
 
 ## Open Questions
 
