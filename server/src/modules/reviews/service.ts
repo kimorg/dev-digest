@@ -6,7 +6,7 @@ import type {
   RunRequest,
   RunTrace,
 } from '@devdigest/shared';
-import { AppError, NotFoundError } from '../../platform/errors.js';
+import { AppError, errorMessage, NotFoundError } from '../../platform/errors.js';
 import { redactSecrets } from '../../platform/redact.js';
 import { AgentDisabledError } from './domain/errors.js';
 import { assertMultiRunRequest } from './domain/multi-run.js';
@@ -232,7 +232,7 @@ export class ReviewService {
     const [, pull, , , logger] = args;
     void this.executor.executeRuns(...args).catch((err) => {
       logger?.error(
-        { prId: pull.id, err: redactSecrets((err as Error).message) },
+        { prId: pull.id, err: redactSecrets(errorMessage(err)) },
         'review: background execution crashed',
       );
     });

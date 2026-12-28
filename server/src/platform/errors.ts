@@ -4,6 +4,13 @@
  * stable structured body (ApiErrorBody): { error: { code, message, details } }.
  */
 
+/** Text of any thrown value. Never throws, so it is safe inside a `catch` that must finish its cleanup. */
+export function errorMessage(err: unknown): string {
+  const message = (err as { message?: unknown } | null | undefined)?.message;
+  if (typeof message === 'string') return message;
+  return typeof err === 'string' ? err : 'Unknown error';
+}
+
 export class AppError extends Error {
   constructor(
     public readonly code: string,

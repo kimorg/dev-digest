@@ -1,5 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { ExternalServiceError } from '../src/platform/errors.js';
 import { loadConfig } from '../src/platform/config.js';
 import { MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
 
@@ -22,6 +23,21 @@ describe('routes (no DB)', () => {
       headers: { origin: 'https://app.example.com', 'access-control-request-method': 'GET' },
     });
     expect(res.headers['access-control-allow-origin']).toBe('https://app.example.com');
+    await app.close();
+  });
+
+  it('an AppError response has secrets redacted in both message and details', async () => {
+    const app = await buildApp({ config });
+    app.get('/boom', async () => {
+      throw new ExternalServiceError('failed: sk-test-SECRET', { cause: { text: 'Bearer SECRET-abcdef' }, path: 'a.ts' });
+    });
+    const res = await app.inject({ method: 'GET', url: '/boom' });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toEqual({
+      code: 'external_service_error',
+      message: 'failed: ***',
+      details: { cause: { text: 'Bearer ***' }, path: 'a.ts' },
+    });
     await app.close();
   });
 

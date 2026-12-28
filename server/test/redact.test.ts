@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { redactSecrets } from '../src/platform/redact.js';
+import { redactSecrets, redactSecretsDeep } from '../src/platform/redact.js';
 import { RunBus } from '../src/platform/sse.js';
 
 /** SPEC-008 AC-119, AC-122: secrets in error text are replaced with `***`. */
@@ -23,6 +23,16 @@ describe('redactSecrets', () => {
   it('leaves ordinary error text unchanged', () => {
     const text = 'Bearer token missing: task-force risk check failed for src/a.ts:12 (HTTP 500)';
     expect(redactSecrets(text)).toBe(text);
+  });
+});
+
+describe('redactSecretsDeep', () => {
+  it('redacts strings at any depth and keeps every other value', () => {
+    const at = new Date(0);
+    expect(
+      redactSecretsDeep({ cause: 'key sk-test-SECRET', list: [{ e: 'Bearer abcdef123456' }, 7, null], ok: true, at }),
+    ).toEqual({ cause: 'key ***', list: [{ e: 'Bearer ***' }, 7, null], ok: true, at });
+    expect(redactSecretsDeep(undefined)).toBeUndefined();
   });
 });
 

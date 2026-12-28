@@ -25,7 +25,8 @@
     "estimateNoHistory": "· +{count} no history",
     "agentDisabled": "An agent was disabled — selection refreshed",
     "alreadyRunning": "A multi-agent review is already running for this PR",
-    "loadError": "Couldn't load pull requests"
+    "loadError": "Couldn't load pull requests",
+    "agentsLoadError": "Couldn't load agents"
   },
   "results": {
     "configureRun": "Configure run",

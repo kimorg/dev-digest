@@ -230,6 +230,26 @@ describe('ReviewRunExecutor.executeRuns — one multi-agent run', () => {
     expectStartAndSettleLines(t.logs, 'multi-2', jobs);
   });
 
+  it.each([
+    ['undefined', undefined],
+    ['an object without a message', { code: 1 }],
+    ['an Error with a non-string message', Object.assign(new Error('x'), { message: { nested: true } })],
+  ])('settles the run as failed when the provider throws %s', async (_name, thrown) => {
+    const anthropic = new MockLLMProvider('anthropic', {
+      structuredFn: () => {
+        throw thrown;
+      },
+    });
+    const t = setup({ anthropic });
+    const jobs = [job('Alpha'), job('Broken', 'anthropic')];
+
+    await t.run(jobs, 'multi-odd');
+
+    expect(jobs.map((j) => t.completed.get(j.runId)?.status)).toEqual(['done', 'failed']);
+    expect(t.completed.get(jobs[1]!.runId)?.error).toBeTruthy();
+    expectStartAndSettleLines(t.logs, 'multi-odd', jobs);
+  });
+
   it('fails every run with the same error text when the stored PR files cannot be read (AC-18, EC-16)', async () => {
     const git = new MockGitClient();
     git.diff = async () => {

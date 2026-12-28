@@ -498,6 +498,16 @@ Already exported shell values win over `.env` (`scripts/e2e.sh`, `worktree.sh ru
 interval and the fetch promises, so plain assertions work right after it and `findBy*` is not needed. · **Evidence:**
 `client/src/lib/hooks/multi-agent.test.tsx` · **Apply when:** testing a `refetchInterval` hook or view.
 
+### 2026-12-28 — two `document` keydown listeners: React can commit between them in a browser, never in jsdom
+**Context:** Escape closed both the spec modal and `RunTraceDrawer`. · **Insight:** a browser runs microtasks between
+two listeners of one real event, so React removes the modal before the drawer's listener counts `[role=dialog]`. An
+effect keyed on an inline `onClose` re-adds the drawer's listener *behind* the modal's. Register once and keep the
+callback in a ref. jsdom's `dispatchEvent` runs no microtasks in between, so a plain `fireEvent.keyDown` test passes on
+the broken code; force the commit with `flushSync(() => {})` from a native listener that fires inside the first handler. ·
+**Evidence:** `client/src/components/run-trace-drawer/RunTraceDrawer.tsx:51`,
+`client/src/components/run-trace-drawer/RunTraceDrawer.test.tsx` ("Escape closes only the document modal") ·
+**Apply when:** nested dialogs or popovers each listen for Escape on `document`.
+
 ## Recurring Errors & Fixes
 
 _An error that keeps coming back — quote its text — and the fix._
@@ -578,6 +588,7 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-12-18 — API base from `API_HOST:API_PORT`: `next.config.mjs` sees `client/.env`: Next loads env files before importing the config
 - 2026-12-18 — CORS check of dev.sh / worktree.sh / e2e.sh env wiring: client `API_PORT` backfilled from `client/.env.example` breaks every non-3001 stack with CORS
 - 2026-12-22 — plan 010 multi-agent review: `Markdown` must override every element that carries a URL: `a` alone left `img` loading remote sources, React Query polling under fake timers: drive it with `await act(() => vi.advanceTimersByTimeAsync(ms))`
+- 2026-12-28 — self-review warnings of plan 010: two `document` keydown listeners: React can commit between them in a browser, never in jsdom
 
 ## Open Questions
 

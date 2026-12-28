@@ -22,3 +22,14 @@ export function redactSecrets(text: string): string {
     .replace(LLM_API_KEY, REDACTED)
     .replace(GITHUB_TOKEN, REDACTED);
 }
+
+/** `redactSecrets` for every string inside a JSON-like value (an error's `details`). */
+export function redactSecretsDeep(value: unknown): unknown {
+  if (typeof value === 'string') return redactSecrets(value);
+  if (Array.isArray(value)) return value.map(redactSecretsDeep);
+  // Only plain objects: a Date or another class instance keeps its own JSON form.
+  if (value && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactSecretsDeep(v)]));
+  }
+  return value;
+}

@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunTrace } from "@devdigest/shared";
 import messages from "../../../messages/en/runs.json"; // apps/web/messages/en/runs.json
@@ -160,6 +161,36 @@ describe("Project context in the trace (AC-50…AC-53)", () => {
     expect(within(dialog).getByText("server/docs/auth.md")).toBeInTheDocument();
     expect(within(dialog).getByText(/# Auth notes\s+unique-line-beta/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/unique-line-alpha/)).not.toBeInTheDocument();
+  });
+
+  it("Escape closes only the document modal, even after the parent re-rendered with a new onClose", () => {
+    current = withSpecs(
+      { spec_refs: [{ path: "server/AGENTS.md", type: "readme", tokens: 120, source: "agent", skill_id: null }] },
+      ["server/AGENTS.md"],
+    );
+    const onClose = vi.fn();
+    const ui = () => (
+      <NextIntlClientProvider locale="en" messages={{ runs: messages }}>
+        <RunTraceDrawer runId="r1" agentName="Security" onClose={() => onClose()} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(ui());
+    fireEvent.click(screen.getByText("Prompt assembly"));
+    fireEvent.click(screen.getByText("Project context (dynamic)"));
+    const trigger = within(screen.getByRole("list", { name: "Project context attached specs" })).getByRole("button");
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("dialog")).toHaveLength(2);
+    rerender(ui());
+
+    // A browser runs microtasks between two listeners of one event, so React removes the
+    // modal before the next listener. jsdom does not: flush when the modal returns focus.
+    trigger.addEventListener("focus", () => flushSync(() => {}));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("an older trace without spec_refs shows the block without the list and without an error (AC-52)", () => {

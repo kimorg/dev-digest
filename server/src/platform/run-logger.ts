@@ -1,5 +1,6 @@
 import type { RunEventKind, RunLogLine } from '@devdigest/shared';
 import type { RunBus } from './sse.js';
+import { errorMessage } from './errors.js';
 
 /**
  * Structured run logger — the SINGLE sink for everything a run does.
@@ -85,7 +86,7 @@ export class RunLogger {
       this.event(kind, `${label} done (${Date.now() - t0}ms)`);
       return result;
     } catch (err) {
-      this.error(`${label} failed (${Date.now() - t0}ms): ${(err as Error).message}`);
+      this.error(`${label} failed (${Date.now() - t0}ms): ${errorMessage(err)}`);
       throw err;
     }
   }

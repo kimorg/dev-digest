@@ -15,7 +15,7 @@ import { loadConfig, type AppConfig } from './platform/config.js';
 import { createDb, type Db } from './db/client.js';
 import { Container, type ContainerOverrides } from './platform/container.js';
 import { AppError } from './platform/errors.js';
-import { redactSecrets } from './platform/redact.js';
+import { redactSecrets, redactSecretsDeep } from './platform/redact.js';
 import { modules } from './modules/index.js';
 import { buildReviewModule } from './modules/reviews/wiring.js';
 
@@ -153,7 +153,11 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     }
     if (err instanceof AppError) {
       reply.status(err.statusCode).send({
-        error: { code: err.code, message: redactSecrets(err.message), details: err.details },
+        error: {
+          code: err.code,
+          message: redactSecrets(err.message),
+          details: redactSecretsDeep(err.details),
+        },
       });
       return;
     }

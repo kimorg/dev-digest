@@ -104,6 +104,8 @@ export function ConfigureRunView() {
             </div>
           ) : agents.isLoading ? (
             <Skeleton height={90} />
+          ) : agents.isError && !agents.data ? (
+            <ErrorState title={t("configure.agentsLoadError")} onRetry={() => void agents.refetch()} />
           ) : enabled.length === 0 ? (
             <div style={s.emptyBody}>
               {t("configure.noEnabled")}{" "}

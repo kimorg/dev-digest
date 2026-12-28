@@ -48,14 +48,18 @@ export default function RunTraceDrawer({
 
   // The kit Drawer has no key handler. A modal opened from inside the drawer is a
   // second dialog and handles its own dismissal, so Escape must not close both.
+  // Registered once: re-adding it on a new `onClose` would move it behind the modal's
+  // own listener, and by then the modal may already be gone from the DOM.
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || document.querySelectorAll('[role="dialog"]').length > 1) return;
-      onClose();
+      onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
   // Load the persisted trace once we're not (or no longer) running.

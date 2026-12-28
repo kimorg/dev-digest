@@ -1,7 +1,7 @@
 /* ConfigureRunView — Configure run (SPEC-008 AC-53…AC-65, mockups 02 and 03). */
 import React from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import type { Agent, PrMeta } from "@devdigest/shared";
 import { installFetch, calledRequests, type FakeResponse } from "@/test/fetch-router";
 import { nav } from "@/test/navigation";
@@ -158,6 +158,25 @@ describe("ConfigureRunView — selection and estimate (AC-56…AC-62, EC-4)", ()
     // AC-61, AC-62: recomputed locally and saved for both screens.
     expect(calledRequests(spy)).toHaveLength(requests);
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toEqual(["a1", "a2", "a3"]);
+  });
+});
+
+describe("ConfigureRunView — agents request fails", () => {
+  it("shows an error with a retry instead of 'Enable agents', and recovers", async () => {
+    let isDown = true;
+    installFetch((url) => {
+      if (url === "/repos/r1/pulls") return { body: PULLS };
+      if (url === "/agents" && !isDown) return { body: AGENTS };
+      return undefined; // the router answers 500
+    });
+    open("/repos/r1/multi-agent?pr=482");
+
+    expect(await screen.findByText("Couldn't load agents")).toBeInTheDocument();
+    expect(screen.queryByText(/Enable agents to run reviews/)).not.toBeInTheDocument();
+
+    isDown = false;
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button"));
+    expect(await screen.findByRole("checkbox", { name: /General/ })).toBeInTheDocument();
   });
 });
 

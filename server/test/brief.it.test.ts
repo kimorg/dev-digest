@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
@@ -6,6 +6,7 @@ import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient } from '../src/adapters/mocks.js';
+import { BriefService } from '../src/modules/brief/service.js';
 import type { ContextDocSource } from '../src/modules/project-context/ports.js';
 import * as t from '../src/db/schema.js';
 
@@ -187,9 +188,23 @@ d('PR brief routes (Testcontainers pg)', () => {
   });
 
   it('two parallel POSTs → both 200 with the same generated_at, one model call (AC-10, EC-2)', async () => {
-    const { app, llm } = await mkApp({});
+    // The model call is held until both requests reached the service; otherwise the first
+    // can finish before the second arrives, which rightly starts a second generation.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const generate = vi.spyOn(BriefService.prototype, 'generate');
+    const { app, llm } = await mkApp({
+      llm: new MockLLMProvider('openai', { structured: FIXTURE, holdBySchema: { PrBrief: gate } }),
+    });
     const pr = await newPr();
-    const [a, b] = await Promise.all([post(app, pr.id), post(app, pr.id)]);
+    const both = Promise.all([post(app, pr.id), post(app, pr.id)]);
+    try {
+      await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(2), { timeout: 10_000 });
+    } finally {
+      release();
+      generate.mockRestore();
+    }
+    const [a, b] = await both;
     expect(a.statusCode).toBe(200);
     expect(b.statusCode).toBe(200);
     expect(a.json().brief.generated_at).toBe(b.json().brief.generated_at);

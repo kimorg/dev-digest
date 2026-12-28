@@ -2,6 +2,7 @@ import type { Container } from '../../platform/container.js';
 import type { PrIntentRecord, Provider, Review, RunIntentTrace, RunTrace, UnifiedDiff } from '@devdigest/shared';
 import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
+import { errorMessage } from '../../platform/errors.js';
 import { redactSecrets } from '../../platform/redact.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
@@ -153,8 +154,8 @@ export class ReviewRunExecutor {
           kind: 'tool',
         });
       } catch (err) {
-        runLog.error(`Failed to load PR diff: ${(err as Error).message}`);
-        await failAll(`Failed to load PR diff: ${(err as Error).message}`);
+        runLog.error(`Failed to load PR diff: ${errorMessage(err)}`);
+        await failAll(`Failed to load PR diff: ${errorMessage(err)}`);
         return;
       }
       runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
@@ -190,7 +191,7 @@ export class ReviewRunExecutor {
             // runOneAgent already persisted the failure/cancel (status + error +
             // trace) and completed the bus; here we only log at the run level.
             logSettled(job, err instanceof RunCancelledError ? 'cancelled' : 'failed', {
-              err: redactSecrets((err as Error).message),
+              err: redactSecrets(errorMessage(err)),
             });
           }
         }),
@@ -217,7 +218,7 @@ export class ReviewRunExecutor {
     try {
       await this.repo.setMultiRunIntentCost(workspaceId, multiRunId, cost);
     } catch (err) {
-      runLog.info(`intent cost not stored: ${(err as Error).message}`);
+      runLog.info(`intent cost not stored: ${errorMessage(err)}`);
     }
   }
 
@@ -396,7 +397,7 @@ export class ReviewRunExecutor {
         // reviewed / needs-review (head moved) / stale apart. The run is already
         // `done`, so a failure here must not turn it into a failed run.
         await this.repo.markReviewed(pull.id, pull.headSha).catch((err: unknown) => {
-          runLog.info(`could not mark the PR as reviewed: ${(err as Error).message}`);
+          runLog.info(`could not mark the PR as reviewed: ${errorMessage(err)}`);
         });
       } else {
         runLog.info('model answer discarded — run already cancelled');
@@ -450,7 +451,7 @@ export class ReviewRunExecutor {
       // run (and WHY it failed) is visible on the UI after a reload.
       const cancelled = err instanceof RunCancelledError;
       const status = cancelled ? 'cancelled' : 'failed';
-      const msg = cancelled ? 'Cancelled by user' : redactSecrets((err as Error).message);
+      const msg = cancelled ? 'Cancelled by user' : redactSecrets(errorMessage(err));
       runLog.error(cancelled ? 'Run cancelled by user' : `Run failed: ${msg}`);
       await this.repo
         .completeAgentRun(runId, {
@@ -505,7 +506,7 @@ export class ReviewRunExecutor {
       );
       return { status, intent, scopeFilter, usage, diffTokens };
     } catch (err) {
-      const error = redactSecrets(err instanceof Error ? err.message : String(err));
+      const error = redactSecrets(errorMessage(err));
       runLog.info(`intent unavailable — reviewing without scope filter: ${error}`);
       return { status: 'failed', diffTokens, error };
     }
@@ -558,7 +559,7 @@ export class ReviewRunExecutor {
       rows = await this.container.repoIntel.getCallerSignatures(repoId, changedFiles, 10);
     } catch (err) {
       // Never let an enrichment break the run — surface only as a Live Log info.
-      runLog.info(`callers digest: repoIntel failed — ${(err as Error).message}`);
+      runLog.info(`callers digest: repoIntel failed — ${errorMessage(err)}`);
       return undefined;
     }
     if (rows.length === 0) return undefined;
@@ -593,7 +594,7 @@ export class ReviewRunExecutor {
       runLog.info(`repo map: ${map.tokens} token(s) attached (cached=${map.cached})`);
       return map.text;
     } catch (err) {
-      runLog.info(`repo map: repoIntel failed — ${(err as Error).message}`);
+      runLog.info(`repo map: repoIntel failed — ${errorMessage(err)}`);
       return undefined;
     }
   }

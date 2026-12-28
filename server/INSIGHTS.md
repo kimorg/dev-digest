@@ -531,6 +531,13 @@ run shows skipped files although `docker ps` lists running containers.
 alone. · **Evidence:** `server/test/helpers/runs.ts` (`waitForRunTrace`) · **Apply when:** suites fail to load or a trace
 poll times out: check the load and re-run the lane alone before suspecting the change.
 
+### 2026-12-28 — `brief.it` "two parallel POSTs" got different `generated_at`: `Promise.all` of injects does not guarantee overlap
+**Context:** the test failed once in the full integration lane and passed 3 of 3 alone. · **Insight:** `BriefService` only
+joins a generation that is still running; with an instant mock model the first request can finish before the second
+arrives. Hold the model with `MockLLMProvider`'s `holdBySchema` and release it only after a spy on the service method
+saw both calls. · **Evidence:** `server/test/brief.it.test.ts:189`, `server/src/modules/brief/service.ts:53` ·
+**Apply when:** testing any in-flight de-duplication or concurrency rule through `app.inject`.
+
 ## Session Notes
 
 _One dated line per session that added entries: `- YYYY-MM-DD — task: titles added`._
@@ -565,6 +572,7 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-12-19 — test host defaults instead of CI env: Tests get `API_HOST` / `WEB_HOST` from the vitest setup file, not from CI workflow `env`
 - 2026-12-19 — CORS origin on 443/80: Browsers drop the default port from `Origin`; `@fastify/cors` compares strings exactly
 - 2026-12-22 — plan 010 multi-agent review: it-tests with running or stale rows: insert them after `buildApp()`, and release held model calls before the next boot, a test that runs seeded agents must override every LLM provider plus `github` and `secrets`, "[vitest-worker]: Timeout calling "fetch"" fails whole suite files on an overloaded machine
+- 2026-12-28 — self-review warnings of plan 010: `brief.it` "two parallel POSTs" got different `generated_at`: `Promise.all` of injects does not guarantee overlap
 
 ## Open Questions
 
