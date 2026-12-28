@@ -1,6 +1,76 @@
 import type { CSSProperties } from "react";
+import { PICKER_WIDTH } from "./constants";
 
-/** Co-located styles for RunReviewDropdown. This component renders only library
-   primitives (Button/Dropdown) and has no inline styles; the map is kept for
-   convention parity and future use. */
-export const s = {} satisfies Record<string, CSSProperties>;
+/** Co-located styles for RunReviewDropdown and its agent picker. */
+export const s = {
+  trigger: (dimmed: boolean): CSSProperties => ({ display: "inline-block", opacity: dimmed ? 0.6 : 1 }),
+  popover: (top: number, right: number): CSSProperties => ({
+    position: "fixed",
+    top,
+    right,
+    width: PICKER_WIDTH,
+    background: "var(--bg-elevated)",
+    border: "1px solid var(--border-strong)",
+    borderRadius: 9,
+    boxShadow: "var(--shadow-modal)",
+    zIndex: 40,
+    animation: "ddpop .12s ease",
+  }),
+  head: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    padding: "12px 14px 6px",
+  } satisfies CSSProperties,
+  title: {
+    fontSize: 11.5,
+    fontWeight: 700,
+    letterSpacing: "0.07em",
+    textTransform: "uppercase",
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  clear: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    fontSize: 12.5,
+    fontWeight: 600,
+    color: "var(--accent-text)",
+    cursor: "pointer",
+  } satisfies CSSProperties,
+  warning: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    padding: "4px 14px",
+    fontSize: 12.5,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  rows: { padding: "4px 14px 10px", maxHeight: 320, overflowY: "auto" } satisfies CSSProperties,
+  row: { padding: "6px 0" } satisfies CSSProperties,
+  rowLabel: { display: "flex", flex: 1, minWidth: 0, alignItems: "center", gap: 8 } satisfies CSSProperties,
+  rowIcon: { color: "var(--text-muted)", flexShrink: 0 } satisfies CSSProperties,
+  rowName: {
+    flex: 1,
+    minWidth: 0,
+    color: "var(--text-primary)",
+    fontWeight: 500,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  rowEstimate: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  empty: { padding: "8px 14px 14px", fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
+  emptyLink: { color: "var(--accent-text)", textDecoration: "underline" } satisfies CSSProperties,
+  runWrap: { padding: "10px 14px", borderTop: "1px solid var(--border)" } satisfies CSSProperties,
+  configure: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    padding: "10px 14px",
+    borderTop: "1px solid var(--border)",
+    fontSize: 13,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+} as const;

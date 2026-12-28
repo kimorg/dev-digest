@@ -1,16 +1,20 @@
-/* RunReviewDropdown — ported from components2.jsx.
-   "Run all enabled agents" / a specific agent → kicks off POST /pulls/:id/review
-   and hands the resulting runIds up so the parent can stream SSE live status. */
+/* RunReviewDropdown — the "Run Review" button and its agent picker. One agent
+   starts a single review, several start a multi-agent run (POST /pulls/:id/review);
+   the runIds go up so the parent can stream SSE live status. */
 "use client";
 
 import React from "react";
-import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown, type DropdownItemDef } from "@devdigest/ui";
-import { useAgents } from "@/lib/hooks/agents";
+import { Button } from "@devdigest/ui";
 import { useRunReview } from "@/lib/hooks/reviews";
-import { DROPDOWN_WIDTH } from "./constants";
+import { isMultiRun } from "@/lib/agent-selection";
+import { activeMultiRunId } from "@/lib/multi-run";
+import { notify } from "@/lib/toast";
 import { routes } from "@/lib/routes";
+import { AgentPicker } from "./_components/AgentPicker";
+import { PICKER_GAP } from "./constants";
+import { s } from "./styles";
 
 export function RunReviewDropdown({
   prId,
@@ -33,70 +37,85 @@ export function RunReviewDropdown({
   onRunSettled?: () => void;
 }) {
   const t = useTranslations("prReview");
-  const router = useRouter();
-  const { data: agents } = useAgents();
-  const run = useRunReview();
-  const all = agents ?? [];
-  const hasEnabled = all.some((a) => a.enabled);
+  // Errors are shown here: the 409 one needs a link.
+  const run = useRunReview({ silent: true });
+  const triggerRef = React.useRef<HTMLSpanElement>(null);
+  const popoverRef = React.useRef<HTMLDivElement>(null);
+  const [position, setPosition] = React.useState<{ top: number; right: number } | null>(null);
+  const close = React.useCallback(() => setPosition(null), []);
+  const isOpen = position !== null;
 
-  const kick = async (opts: { all?: boolean; agentId?: string }) => {
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!popoverRef.current?.contains(target) && !triggerRef.current?.contains(target)) close();
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [isOpen, close]);
+
+  const toggle = () => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setPosition(isOpen ? null : { top: rect.bottom + PICKER_GAP, right: window.innerWidth - rect.right });
+  };
+
+  const resultsLink = (repoId: string, multiRunId: string) => ({
+    label: t("runReview.openResults"),
+    href: routes.multiAgentRun(repoId, multiRunId),
+  });
+
+  const start = async (agentIds: string[], repoId: string) => {
+    close();
     onRunStart?.();
+    const [first] = agentIds;
     try {
-      const res = await run.mutateAsync({ prId, ...opts });
+      const res = await run.mutateAsync(isMultiRun(agentIds) ? { prId, agentIds } : { prId, agentId: first });
       onRunsStarted?.(res.runs.map((r) => r.run_id));
+      if (res.multi_run_id) {
+        notify.toast(t("runReview.started"), "success", resultsLink(repoId, res.multi_run_id));
+      }
+    } catch (error) {
+      const activeId = activeMultiRunId(error);
+      if (activeId) notify.toast(t("runReview.alreadyRunning"), "error", resultsLink(repoId, activeId));
+      else notify.error((error as Error).message);
     } finally {
       onRunSettled?.();
     }
   };
 
-  // List EVERY agent (not just enabled) so they're always visible; a specific
-  // agent can be run regardless of its enabled flag. "Run all" still targets
-  // only enabled agents.
-  const agentItems: DropdownItemDef[] = all.length
-    ? all.map((a) => ({
-        label: a.name,
-        icon: "Cpu" as const,
-        hint: a.enabled ? a.model : t("runReview.disabledHint", { model: a.model }),
-        onClick: () => kick({ agentId: a.id }),
-      }))
-    : [{ label: t("runReview.noAgents"), icon: "Plus", muted: true, onClick: () => router.push(routes.agents()) }];
-
-  const items: DropdownItemDef[] = [
-    // Merged/closed PRs can still be reviewed (informational only); lead with a
-    // muted, non-actionable warning so the intent is clear.
-    ...(warnMerged
-      ? [
-          { label: t("runReview.mergedWarning"), icon: "AlertTriangle" as const, muted: true },
-          { divider: true } as DropdownItemDef,
-        ]
-      : []),
-    {
-      label: t("runReview.runAll"),
-      icon: "Play",
-      ...(hasEnabled ? {} : { muted: true }),
-      onClick: () => kick({ all: true }),
-    },
-    { divider: true },
-    ...agentItems,
-    { divider: true },
-    { label: t("runReview.configureAgents"), icon: "Settings", muted: true, onClick: () => router.push(routes.agents()) },
-  ];
-
   return (
-    <Dropdown
-      width={DROPDOWN_WIDTH}
-      align="right"
-      items={items}
-      trigger={
-        <span
-          title={warnMerged ? t("runReview.mergedTooltip") : undefined}
-          style={warnMerged ? { opacity: 0.6 } : undefined}
+    <>
+      <span
+        ref={triggerRef}
+        title={warnMerged ? t("runReview.mergedTooltip") : undefined}
+        style={s.trigger(warnMerged)}
+      >
+        <Button
+          kind={kind}
+          size={size}
+          iconRight="ChevronDown"
+          icon="Sparkles"
+          loading={run.isPending}
+          aria-haspopup="dialog"
+          aria-expanded={isOpen}
+          onClick={toggle}
         >
-          <Button kind={kind} size={size} iconRight="ChevronDown" icon="Sparkles" loading={run.isPending}>
-            {run.isPending ? t("runReview.running") : t("runReview.runReview")}
-          </Button>
-        </span>
-      }
-    />
+          {run.isPending ? t("runReview.running") : t("runReview.runReview")}
+        </Button>
+      </span>
+      {position &&
+        createPortal(
+          <AgentPicker
+            position={position}
+            popoverRef={popoverRef}
+            warnMerged={warnMerged}
+            onRun={start}
+            onClose={close}
+          />,
+          document.body,
+        )}
+    </>
   );
 }

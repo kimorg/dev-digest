@@ -18,4 +18,20 @@ describe("Toaster (smoke)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(onDismiss).toHaveBeenCalledWith(7);
   });
+
+  it("renders a toast's action as a link with its label and href (SPEC-008 AC-45)", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={{ common }}>
+        <Toaster
+          items={[
+            { id: 1, kind: "success", message: "Started", action: { label: "Open results", href: "/x/runs/m1" } },
+            { id: 2, kind: "info", message: "Plain" },
+          ]}
+          onDismiss={() => {}}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Open results" })).toHaveAttribute("href", "/x/runs/m1");
+  });
 });

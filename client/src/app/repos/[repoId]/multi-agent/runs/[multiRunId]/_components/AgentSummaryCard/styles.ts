@@ -1,0 +1,45 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  root: (color: string): CSSProperties => ({
+    display: "flex",
+    alignItems: "center",
+    gap: 14,
+    padding: "14px 16px",
+    borderRadius: 9,
+    borderStyle: "solid",
+    borderWidth: 1,
+    borderLeftWidth: 3,
+    borderTopColor: "var(--border)",
+    borderRightColor: "var(--border)",
+    borderBottomColor: "var(--border)",
+    borderLeftColor: color,
+    background: "var(--bg-elevated)",
+  }),
+  text: { flex: 1, minWidth: 0 } satisfies CSSProperties,
+  name: (color: string): CSSProperties => ({ fontSize: 14, fontWeight: 700, color }),
+  summary: {
+    marginTop: 4,
+    fontSize: 13,
+    lineHeight: 1.5,
+    color: "var(--text-secondary)",
+    overflowWrap: "anywhere",
+  } satisfies CSSProperties,
+  side: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-end",
+    alignSelf: "flex-start",
+    gap: 6,
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  traceButton: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    fontSize: 12,
+    color: "var(--text-secondary)",
+    cursor: "pointer",
+  } satisfies CSSProperties,
+  meta: { fontSize: 11.5, color: "var(--text-muted)" } satisfies CSSProperties,
+} as const;

@@ -2,16 +2,33 @@ import React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-const SAFE_SCHEME_RE = /^(https?|mailto):/i;
-const ANY_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+const SAFE_SCHEME_RE = /^https?:/i;
 
-/** http, https, mailto and relative links are clickable; every other scheme (javascript:, data:…) is not. */
+/** Only http and https links are clickable (app-wide). `mailto:`, relative, `#anchor`
+    and every other scheme render as plain text. */
 function isSafeHref(href: string | undefined): boolean {
-  const h = (href ?? "").trim();
-  if (!h) return false;
-  // Control characters / whitespace inside the scheme are a classic bypass.
-  const compact = h.replace(/[\u0000- ]/g, "");
-  return SAFE_SCHEME_RE.test(compact) || !ANY_SCHEME_RE.test(compact);
+  return SAFE_SCHEME_RE.test((href ?? "").trim());
+}
+
+/** True inside an `<a>`, where a second anchor must not be nested. */
+const InLink = React.createContext(false);
+
+function SafeLink({ href, children }: { href?: string; children?: React.ReactNode }) {
+  if (!isSafeHref(href)) return <span>{children}</span>;
+  return (
+    <a href={href} style={{ color: "var(--accent-text)", textDecoration: "underline" }}>
+      <InLink.Provider value>{children}</InLink.Provider>
+    </a>
+  );
+}
+
+/** Images are never loaded: the text is model- or repo-written, and fetching its URL
+    would leak to whoever chose it. An image is a link to its source instead. */
+function ImageAsLink({ src, alt }: { src?: unknown; alt?: string }) {
+  const inLink = React.useContext(InLink);
+  const url = typeof src === "string" ? src : "";
+  const label = alt || url;
+  return inLink ? <span>{label}</span> : <SafeLink href={url}>{label}</SafeLink>;
 }
 
 /** Markdown renderer (replaces prototype mdLite). Inline + GFM. */
@@ -40,14 +57,8 @@ export function Markdown({ children }: { children?: string | null }) {
               {children}
             </code>
           ),
-          a: ({ children, href }) =>
-            isSafeHref(href) ? (
-              <a href={href} style={{ color: "var(--accent-text)", textDecoration: "underline" }}>
-                {children}
-              </a>
-            ) : (
-              <span>{children}</span>
-            ),
+          a: ({ children, href }) => <SafeLink href={href}>{children}</SafeLink>,
+          img: ({ src, alt }) => <ImageAsLink src={src} alt={alt} />,
         }}
       >
         {children}

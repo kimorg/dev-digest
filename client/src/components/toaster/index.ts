@@ -1,2 +1,2 @@
 export { Toaster } from "./Toaster";
-export type { ToastItem, ToastKind } from "./Toaster";
+export type { ToastAction, ToastItem, ToastKind } from "./Toaster";

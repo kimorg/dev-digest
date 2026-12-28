@@ -57,4 +57,9 @@ export const queryKeys = {
   prBlast: (prId: string | null | undefined) => ["pr-blast", prId] as const,
   prHistory: (prId: string | null | undefined) => ["pr-history", prId] as const,
   runTrace: (runId: string | null | undefined) => ["run-trace", runId] as const,
+
+  multiAgentRun: (id: string | null | undefined) => ["multi-agent-run", id] as const,
+  /** No limit → every list of the PR (for invalidation). */
+  prMultiAgentRuns: (prId: string | null | undefined, limit?: number) =>
+    limit === undefined ? (["pr-multi-agent-runs", prId] as const) : (["pr-multi-agent-runs", prId, limit] as const),
 };

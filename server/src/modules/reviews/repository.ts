@@ -13,10 +13,8 @@ import type { Finding, RunSummary, RunTrace } from '@devdigest/shared';
  * composes them so its public API stays identical.
  */
 
-import type { FindingRow, PullRow } from '../../db/rows.js';
-export type { FindingRow, PullRow };
-
-export type ReviewRow = typeof t.reviews.$inferSelect;
+import type { AgentRunRow, FindingRow, PullRow, ReviewRow } from '../../db/rows.js';
+export type { FindingRow, PullRow, ReviewRow };
 
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
@@ -88,8 +86,12 @@ export class ReviewRepository {
   }
 
   /** Mark a still-running run as cancelled (no-op if it already finished). */
-  cancelRunIfRunning(runId: string): Promise<boolean> {
-    return runRepo.cancelRunIfRunning(this.db, runId);
+  cancelRunIfRunning(workspaceId: string, runId: string): Promise<boolean> {
+    return runRepo.cancelRunIfRunning(this.db, workspaceId, runId);
+  }
+
+  getAgentRun(workspaceId: string, runId: string): Promise<AgentRunRow | undefined> {
+    return runRepo.getAgentRun(this.db, workspaceId, runId);
   }
 
   /** On boot: any run still 'running' is orphaned (its process died / restarted),
@@ -138,26 +140,25 @@ export class ReviewRepository {
     return runRepo.createAgentRun(this.db, values);
   }
 
-  completeAgentRun(
-    runId: string,
-    values: {
-      status: 'done' | 'failed' | 'cancelled';
-      durationMs: number;
-      tokensIn: number;
-      tokensOut: number;
-      /** USD cost of the run; null/omitted when unknown (failed run, unpriced model). */
-      costUsd?: number | null;
-      findingsCount: number;
-      grounding: string;
-      /** Review score (0-100); null on failed/cancelled runs. */
-      score?: number | null;
-      /** Findings that tripped the agent's gate; 0 on failed/cancelled runs. */
-      blockers?: number | null;
-      /** Failure reason (status='failed') / cancellation note. Null clears it. */
-      error?: string | null;
-    },
-  ): Promise<void> {
+  completeAgentRun(runId: string, values: runRepo.RunCompletion): Promise<boolean> {
     return runRepo.completeAgentRun(this.db, runId, values);
+  }
+
+  completeRunWithReview(
+    runId: string,
+    stats: Omit<runRepo.RunCompletion, 'status'>,
+    review: Parameters<typeof reviewRepo.insertReview>[1],
+    findings: Finding[],
+  ): Promise<{ review: ReviewRow; findings: FindingRow[] } | null> {
+    return runRepo.completeRunWithReview(this.db, runId, stats, review, findings);
+  }
+
+  setMultiRunIntentCost(
+    workspaceId: string,
+    multiRunId: string,
+    costUsd: number | null,
+  ): Promise<void> {
+    return runRepo.setMultiRunIntentCost(this.db, workspaceId, multiRunId, costUsd);
   }
 
   /** Record the head SHA a review ran against (PR-list freshness derivation). */
@@ -170,7 +171,7 @@ export class ReviewRepository {
     return runRepo.saveRunTrace(this.db, runId, trace);
   }
 
-  getRunTrace(runId: string): Promise<RunTrace | undefined> {
-    return runRepo.getRunTrace(this.db, runId);
+  getRunTrace(workspaceId: string, runId: string): Promise<RunTrace | undefined> {
+    return runRepo.getRunTrace(this.db, workspaceId, runId);
   }
 }

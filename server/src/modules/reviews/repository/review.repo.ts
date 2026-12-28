@@ -2,14 +2,17 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { Finding } from '@devdigest/shared';
-import type { FindingRow, PullRow } from '../../../db/rows.js';
+import type { FindingRow, PullRow, ReviewRow } from '../../../db/rows.js';
 
-export type ReviewRow = typeof t.reviews.$inferSelect;
+export type { ReviewRow };
+
+/** The client or an open transaction, so an insert can join a caller's transaction. */
+export type DbExecutor = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
 
 // ---- reviews + findings ---------------------------------------------------
 
 export async function insertReview(
-  db: Db,
+  db: DbExecutor,
   values: {
     workspaceId: string;
     prId: string;
@@ -27,7 +30,7 @@ export async function insertReview(
 }
 
 export async function insertFindings(
-  db: Db,
+  db: DbExecutor,
   reviewId: string,
   findings: Finding[],
 ): Promise<FindingRow[]> {

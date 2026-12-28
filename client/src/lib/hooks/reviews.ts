@@ -134,20 +134,25 @@ export function useCreatePrComment(prId: string | null | undefined) {
   });
 }
 
-// ---- Run a review (all enabled agents or a specific agent) ----
+// ---- Run a review (one agent, several agents, or all enabled agents) ----
 export interface RunReviewInput {
   prId: string;
   agentId?: string;
   all?: boolean;
+  /** Starts a multi-agent run over these agents. */
+  agentIds?: string[];
 }
 
-export function useRunReview() {
+/** `silent`: the caller shows its own errors (no global toast). */
+export function useRunReview(opts?: { silent?: boolean }) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
+    meta: { silent: opts?.silent === true },
+    mutationFn: ({ prId, agentId, all, agentIds }: RunReviewInput) =>
       api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
         ...(agentId ? { agentId } : {}),
         ...(all ? { all } : {}),
+        ...(agentIds ? { agentIds } : {}),
       }),
     // The new runs are in flight: refresh the in-flight list (starts its polling)
     // and the timeline; reviews refresh again when the runs settle.
@@ -155,13 +160,16 @@ export function useRunReview() {
       qc.invalidateQueries({ queryKey: queryKeys.prActiveRuns(prId) });
       qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
       qc.invalidateQueries({ queryKey: queryKeys.prReviews(prId) });
+      qc.invalidateQueries({ queryKey: queryKeys.prMultiAgentRuns(prId) });
     },
   });
 }
 
 // ---- Finding actions (accept/dismiss) ----
-export function useFindingAction() {
+/** `multiRunId`: also refresh the multi-run whose column shows the finding. */
+export function useFindingAction(opts?: { multiRunId?: string }) {
   const qc = useQueryClient();
+  const multiRunId = opts?.multiRunId;
   return useMutation({
     mutationFn: ({
       findingId,
@@ -180,6 +188,7 @@ export function useFindingAction() {
       ),
     onSuccess: (_d, { prId }) => {
       if (prId) qc.invalidateQueries({ queryKey: queryKeys.prReviews(prId) });
+      if (multiRunId) qc.invalidateQueries({ queryKey: queryKeys.multiAgentRun(multiRunId) });
     },
   });
 }

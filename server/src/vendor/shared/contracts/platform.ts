@@ -271,6 +271,8 @@ export type IndexStatus = z.infer<typeof IndexStatus>;
 export const RunRequest = z.object({
   agentId: z.string().optional(),
   all: z.boolean().optional(),
+  /** Multi-agent run; count and duplicate rules are server domain checks, not schema checks. */
+  agentIds: z.array(z.string().uuid()).optional(),
 });
 export type RunRequest = z.infer<typeof RunRequest>;
 

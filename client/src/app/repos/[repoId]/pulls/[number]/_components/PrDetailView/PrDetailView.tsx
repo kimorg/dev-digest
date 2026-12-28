@@ -11,6 +11,7 @@ import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { usePrByNumber } from "@/lib/hooks/pulls";
 import { usePrReviews, usePrActiveRuns, usePrRuns, useDeleteRun, useRefreshPrRuns } from "@/lib/hooks/reviews";
+import { usePrLatestMultiRun } from "@/lib/hooks/multi-agent";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { ApiError, isNotFoundError } from "@/lib/api";
 import { githubPrUrl } from "@/lib/github-urls";
@@ -19,7 +20,7 @@ import { PrDetailHeader } from "../PrDetailHeader";
 import { OverviewTab } from "../OverviewTab";
 import { FindingsTab } from "../FindingsTab";
 import { DiffTab } from "../DiffTab";
-import RunTraceDrawer from "../RunTraceDrawer";
+import RunTraceDrawer from "@/components/run-trace-drawer";
 import { PrNotFound } from "../PrNotFound";
 import { usePrDetailUrlState } from "./hooks/usePrDetailUrlState";
 import { useRefreshOnRunsSettled } from "./hooks/useRefreshOnRunsSettled";
@@ -41,6 +42,7 @@ export function PrDetailView() {
   const { data: activeRuns } = usePrActiveRuns(prId);
   const { data: prRuns } = usePrRuns(prId);
   const deleteRun = useDeleteRun(prId);
+  const latestMultiRun = usePrLatestMultiRun(prId);
   // Refresh in-flight runs, the run history and the reviews when a run starts or
   // settles, so a just-failed run shows up without a reload.
   const refreshRuns = useRefreshPrRuns(prId);
@@ -112,6 +114,8 @@ export function PrDetailView() {
       <PrDetailHeader
         pr={pr}
         prId={prId}
+        repoId={repoId}
+        latestMultiRun={latestMultiRun}
         tab={tab}
         findingsCount={findings.length}
         githubUrl={repoFullName ? githubPrUrl(repoFullName, pr.number) : null}

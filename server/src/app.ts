@@ -15,8 +15,9 @@ import { loadConfig, type AppConfig } from './platform/config.js';
 import { createDb, type Db } from './db/client.js';
 import { Container, type ContainerOverrides } from './platform/container.js';
 import { AppError } from './platform/errors.js';
+import { redactSecrets } from './platform/redact.js';
 import { modules } from './modules/index.js';
-import { ReviewService } from './modules/reviews/service.js';
+import { buildReviewModule } from './modules/reviews/wiring.js';
 
 // Attach the DI container to every request/instance.
 declare module 'fastify' {
@@ -78,11 +79,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   // NOTE: assumes a SINGLE API instance per DB. With multiple replicas this
   // would need per-instance scoping / heartbeats (not this app's deployment).
   try {
-    const reaped = await new ReviewService(container, {
-      intents: container.prIntent,
-      countTokens: (text) => container.tokenizer.count(text),
-      projectContext: container.projectContext,
-    }).reapStaleRuns();
+    const reaped = await buildReviewModule(container).reviews.reapStaleRuns();
     if (reaped > 0) app.log.info({ reaped }, 'reaped stale running agent_runs on boot');
   } catch (err) {
     app.log.warn({ err: (err as Error).message }, 'stale-run reaping failed (non-fatal)');
@@ -156,7 +153,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     }
     if (err instanceof AppError) {
       reply.status(err.statusCode).send({
-        error: { code: err.code, message: err.message, details: err.details },
+        error: { code: err.code, message: redactSecrets(err.message), details: err.details },
       });
       return;
     }
@@ -170,7 +167,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     }
     app.log.error(err);
     reply.status(e.statusCode ?? 500).send({
-      error: { code: 'internal_error', message: e.message ?? 'Internal error' },
+      error: { code: 'internal_error', message: redactSecrets(e.message ?? 'Internal error') },
     });
   });
 

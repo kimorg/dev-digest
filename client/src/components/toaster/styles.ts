@@ -27,6 +27,12 @@ export const s = {
   }),
   glyph: (color: string): CSSProperties => ({ color, fontWeight: 700 }),
   message: { flex: 1 } satisfies CSSProperties,
+  action: {
+    color: "var(--accent-text)",
+    fontWeight: 600,
+    textDecoration: "underline",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
   dismiss: {
     background: "none",
     border: "none",

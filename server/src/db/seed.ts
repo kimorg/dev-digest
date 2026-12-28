@@ -11,6 +11,7 @@ import {
 } from './seed-prompts.js';
 import { computeIntentFingerprint } from '../modules/intent/domain.js';
 import { seedEvalCases } from './seed-evals.js';
+import { seedMultiAgentDemo } from './seed-multi-agent.js';
 import { TEST_QUALITY_SKILLS, API_CONTRACT_SKILLS, type SeedSkill } from './seed-skills.js';
 
 /** Default provider/model for the built-in reviewer agents. */
@@ -338,6 +339,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const handle = createDb(url);
   seed(handle.db)
     .then(async (r) => {
+      await seedMultiAgentDemo(handle.db, r.workspaceId);
       console.log('✓ seeded', r);
       await handle.close();
       process.exit(0);

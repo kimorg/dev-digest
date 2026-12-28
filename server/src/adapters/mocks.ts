@@ -58,6 +58,8 @@ export interface MockLLMOptions {
   structuredFn?: (req: StructuredRequest<unknown>) => unknown;
   /** Wait before answering; rejects (and records `aborted`) when `req.signal` aborts. */
   delayMs?: number;
+  /** Per-schemaName gate: a matching call waits for it, counted in `inFlight`. */
+  holdBySchema?: Record<string, Promise<unknown>>;
 }
 
 export class MockLLMProvider implements LLMProvider {
@@ -100,6 +102,7 @@ export class MockLLMProvider implements LLMProvider {
     this.inFlight += 1;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     try {
+      await this.opts.holdBySchema?.[req.schemaName];
       if (this.opts.delayMs) await this.wait(this.opts.delayMs, req.signal);
       const fixture = this.opts.structuredFn
         ? this.opts.structuredFn(req as StructuredRequest<unknown>)

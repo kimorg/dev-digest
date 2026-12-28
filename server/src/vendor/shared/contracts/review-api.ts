@@ -51,6 +51,8 @@ export type ReviewRunTarget = z.infer<typeof ReviewRunTarget>;
 
 export const ReviewRunResponse = z.object({
   pr_id: z.string(),
+  /** Present only when the request started a multi-agent run (`agentIds`). */
+  multi_run_id: z.string().optional(),
   runs: z.array(ReviewRunTarget),
   reviews: z.array(ReviewRecord),
 });

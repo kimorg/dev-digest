@@ -329,8 +329,12 @@ export const Agent = z.object({
   repo_intel: z.boolean().default(true),
   /** Number of linked skills (list/detail responses). */
   skill_count: z.number().int().nullish(),
+  /** Run estimates from the agent's recent done runs (list response only). */
+  est_duration_ms: z.number().nullish(),
+  est_cost_usd: z.number().nullish(),
+  has_history: z.boolean().optional(),
 });
-export type Agent = z.infer<typeof Agent>;
+export type Agent =z.infer<typeof Agent>;
 
 export const AgentSkillLink = z.object({
   agent_id: z.string(),

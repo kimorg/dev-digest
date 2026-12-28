@@ -42,14 +42,22 @@
     }
   },
   "runReview": {
-    "runAll": "Run all enabled agents",
     "configureAgents": "Configure agents…",
     "running": "Running…",
     "runReview": "Run Review",
     "mergedWarning": "Already merged — review is informational",
     "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code.",
-    "noAgents": "No agents yet — create one",
-    "disabledHint": "{model} · disabled"
+    "pickTitle": "Pick agents to run",
+    "clear": "Clear",
+    "runSingle": "Run review",
+    "runMulti": "Run multi-agent review ({count})",
+    "estimate": "~{seconds}s",
+    "noEstimate": "—",
+    "noEnabled": "Enable agents to run reviews",
+    "agentsLink": "Go to Agents",
+    "started": "Multi-agent review started",
+    "openResults": "Open results",
+    "alreadyRunning": "A multi-agent review is already running for this PR"
   },
   "runStatus": {
     "elapsed": "Running · {count} agent(s)",
@@ -175,6 +183,8 @@
   },
   "header": {
     "viewOnGithub": "View on GitHub",
+    "latestMultiRun": "Latest multi-agent run",
+    "latestMultiRunRunning": "running",
     "closedNotice": "This PR is already {status} — running a review is informational and won't affect the merged code."
   },
   "findingsTab": {

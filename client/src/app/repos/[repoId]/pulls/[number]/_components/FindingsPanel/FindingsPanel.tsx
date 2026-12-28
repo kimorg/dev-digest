@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Toggle, EmptyState, Chip, SEV } from "@devdigest/ui";
 import type { FindingRecord, Severity } from "@devdigest/shared";
 import { countBySeverity, SEVERITY_KEYS } from "@/components/findings-severity";
-import { FindingCard } from "../FindingCard";
+import { FindingCard } from "@/components/finding-card";
 import { useFindingAction } from "@/lib/hooks/reviews";
 import { isTextInput } from "@/lib/dom-events";
 import { KEY_TO_ACTION } from "./constants";

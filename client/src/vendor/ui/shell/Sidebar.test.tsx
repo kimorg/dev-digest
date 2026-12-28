@@ -24,6 +24,17 @@ describe("Sidebar — Eval Dashboard item (SPEC-007 AC-91)", () => {
   });
 });
 
+describe("Sidebar — GLOBAL section (SPEC-008 AC-52)", () => {
+  it("holds exactly one link, 'Multi-Agent Review', to the active repo's Configure run", () => {
+    render(<Sidebar ctx={{ repoId: "r1", activeKey: "pulls" }} />);
+    const group = screen.getByText("GLOBAL").parentElement as HTMLElement;
+    const links = within(group).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName("Multi-Agent Review");
+    expect(links[0]).toHaveAttribute("href", "/repos/r1/multi-agent");
+  });
+});
+
 describe("Sidebar — Project Context item (AC-1)", () => {
   it("shows 'Project Context' in the WORKSPACE group, linking to the active repo's context page", () => {
     render(<Sidebar ctx={{ repoId: "r1", activeKey: "pulls" }} />);

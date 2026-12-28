@@ -1,9 +1,14 @@
-import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
-import { DEFAULT_AGENT_DESCRIPTION, INITIAL_AGENT_VERSION } from './constants.js';
+import {
+  DEFAULT_AGENT_DESCRIPTION,
+  ESTIMATE_RUN_WINDOW,
+  INITIAL_AGENT_VERSION,
+} from './constants.js';
 import { isConfigChange } from './helpers.js';
+import type { AgentRunEstimate } from './types.js';
 
 /**
  * A2 — agents data-access. Owns `agents`, `agent_versions`, and the
@@ -68,6 +73,63 @@ export class AgentsRepository {
       .from(t.agents)
       .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, id)));
     return row;
+  }
+
+  /** The workspace's agents among `ids`; unknown and foreign ids are absent. */
+  async listByIds(workspaceId: string, ids: string[]): Promise<AgentRow[]> {
+    if (ids.length === 0) return [];
+    return this.db
+      .select()
+      .from(t.agents)
+      .where(and(eq(t.agents.workspaceId, workspaceId), inArray(t.agents.id, ids)));
+  }
+
+  /**
+   * Mean duration and cost per agent over its latest `ESTIMATE_RUN_WINDOW` local
+   * `done` runs on its current provider + model. Agents without one are absent.
+   */
+  async listRunEstimates(workspaceId: string): Promise<Map<string, AgentRunEstimate>> {
+    const ranked = this.db.$with('ranked').as(
+      this.db
+        .select({
+          agentId: t.agentRuns.agentId,
+          durationMs: t.agentRuns.durationMs,
+          costUsd: t.agentRuns.costUsd,
+          rank: sql<number>`row_number() over (partition by ${t.agentRuns.agentId} order by ${t.agentRuns.ranAt} desc)`.as(
+            'run_rank',
+          ),
+        })
+        .from(t.agentRuns)
+        .innerJoin(
+          t.agents,
+          and(
+            eq(t.agents.id, t.agentRuns.agentId),
+            eq(t.agents.provider, t.agentRuns.provider),
+            eq(t.agents.model, t.agentRuns.model),
+          ),
+        )
+        .where(
+          and(
+            eq(t.agentRuns.workspaceId, workspaceId),
+            eq(t.agents.workspaceId, workspaceId),
+            eq(t.agentRuns.status, 'done'),
+            eq(t.agentRuns.source, 'local'),
+          ),
+        ),
+    );
+    const rows = await this.db
+      .with(ranked)
+      .select({
+        agentId: ranked.agentId,
+        durationMs: sql<number | null>`avg(${ranked.durationMs})::float8`,
+        costUsd: sql<number | null>`avg(${ranked.costUsd})::float8`,
+      })
+      .from(ranked)
+      .where(lte(ranked.rank, ESTIMATE_RUN_WINDOW))
+      .groupBy(ranked.agentId);
+    return new Map(
+      rows.map((r) => [r.agentId!, { durationMs: r.durationMs, costUsd: r.costUsd }]),
+    );
   }
 
   /** Delete an agent (scoped to workspace). Versions/skill-links cascade;

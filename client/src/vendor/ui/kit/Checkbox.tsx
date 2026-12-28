@@ -6,26 +6,33 @@ export function Checkbox({
   checked,
   onChange,
   label,
+  disabled,
+  align = "center",
 }: {
   checked: boolean;
   onChange?: (v: boolean) => void;
   label?: React.ReactNode;
+  disabled?: boolean;
+  /** Vertical position of the box against a multi-line label. */
+  align?: "center" | "flex-start";
 }) {
   return (
     <label
       style={{
         display: "flex",
-        alignItems: "center",
+        alignItems: align,
         gap: 10,
         fontSize: 14,
         color: "var(--text-secondary)",
-        cursor: "pointer",
+        cursor: disabled ? "not-allowed" : "pointer",
+        opacity: disabled ? 0.5 : 1,
       }}
     >
       <button
         type="button"
         role="checkbox"
         aria-checked={checked}
+        disabled={disabled}
         onClick={() => onChange?.(!checked)}
         style={{
           width: 16,

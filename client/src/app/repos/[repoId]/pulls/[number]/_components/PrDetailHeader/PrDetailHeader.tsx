@@ -3,7 +3,9 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
+import type { MultiAgentRunStatus } from "@devdigest/shared";
 import { RunReviewDropdown } from "../RunReviewDropdown";
+import { LatestMultiRunLink } from "../LatestMultiRunLink";
 import { STATUS_META } from "@/app/repos/[repoId]/pulls/constants";
 import { PR_HEADER_HEIGHT_VAR } from "./constants";
 import { isPrClosed } from "./helpers";
@@ -14,6 +16,9 @@ import type { PrDetail } from "@/lib/types";
 interface PrDetailHeaderProps {
   pr: PrDetail;
   prId: string | null;
+  repoId: string;
+  /** The PR's newest multi-agent run; absent when it has none. */
+  latestMultiRun?: { id: string; status: MultiAgentRunStatus } | null;
   tab: string;
   findingsCount: number;
   /** github.com PR URL; null when the repo's full_name isn't known yet. */
@@ -26,6 +31,8 @@ interface PrDetailHeaderProps {
 export function PrDetailHeader({
   pr,
   prId,
+  repoId,
+  latestMultiRun,
   tab,
   findingsCount,
   githubUrl,
@@ -85,6 +92,7 @@ export function PrDetailHeader({
           >
             {t("header.viewOnGithub")}
           </Button>
+          {latestMultiRun && <LatestMultiRunLink repoId={repoId} run={latestMultiRun} />}
           {prId && (
             <RunReviewDropdown
               prId={prId}

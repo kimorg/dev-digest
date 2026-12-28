@@ -4,10 +4,10 @@
 "use client";
 
 import React from "react";
-import { Toaster, type ToastItem, type ToastKind } from "@/components/toaster";
+import { Toaster, type ToastAction, type ToastItem, type ToastKind } from "@/components/toaster";
 
 interface ToastApi {
-  toast: (message: string, kind?: ToastKind) => void;
+  toast: (message: string, kind?: ToastKind, action?: ToastAction) => void;
   success: (m: string) => void;
   error: (m: string) => void;
   info: (m: string) => void;
@@ -23,10 +23,10 @@ export function useToast(): ToastApi {
 
 /* Module-level bridge so non-React code (e.g. the React Query cache) can raise
    toasts without the hook. The mounted <ToastProvider> registers its pusher. */
-type Pusher = (message: string, kind?: ToastKind) => void;
+type Pusher = (message: string, kind?: ToastKind, action?: ToastAction) => void;
 let activePusher: Pusher | null = null;
 export const notify = {
-  toast: (m: string, k?: ToastKind) => activePusher?.(m, k),
+  toast: (m: string, k?: ToastKind, action?: ToastAction) => activePusher?.(m, k, action),
   success: (m: string) => activePusher?.(m, "success"),
   error: (m: string) => activePusher?.(m, "error"),
   info: (m: string) => activePusher?.(m, "info"),
@@ -46,9 +46,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     return () => pending.forEach(clearTimeout);
   }, []);
 
-  const push = React.useCallback((message: string, kind: ToastKind = "info") => {
+  const push = React.useCallback((message: string, kind: ToastKind = "info", action?: ToastAction) => {
     const id = seq.current++;
-    setItems((prev) => [...prev, { id, kind, message }]);
+    setItems((prev) => [...prev, { id, kind, message, action }]);
     const timer = setTimeout(() => {
       timers.current.delete(timer);
       setItems((prev) => prev.filter((t) => t.id !== id));

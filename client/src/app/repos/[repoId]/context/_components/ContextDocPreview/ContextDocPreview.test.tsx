@@ -55,6 +55,21 @@ describe("ContextDocPreview — header and states (AC-78, AC-80, AC-86)", () => 
     expect(await screen.findByRole("heading", { name: "Rules" })).toBeInTheDocument();
   });
 
+  it("a relative link in the document renders as text (SPEC-008 AC-131)", async () => {
+    installFetch(() => ({
+      body: {
+        path: DOC.path,
+        type: "readme",
+        size_bytes: 100,
+        tokens: 20,
+        content: "See [the guide](./docs/guide.md).",
+      },
+    }));
+    renderPreview(DOC);
+    expect(await screen.findByText("the guide")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("404 context_doc_not_found: shows the 'run Rescan' message after the header", async () => {
     installFetch(() => ({ status: 404, body: { error: { code: "context_doc_not_found", message: "gone" } } }));
     renderPreview(DOC);

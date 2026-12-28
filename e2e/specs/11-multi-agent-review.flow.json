@@ -1,0 +1,19 @@
+{
+  "name": "The PR page leads to the results of the seeded multi-agent run",
+  "description": "SPEC-008 NFR-9 / AC-132. From PR #482, follow 'Latest multi-agent run' to /repos/:repoId/multi-agent/runs/:multiRunId and check the results page (title and the three seeded agents). Read-only data seeded by `pnpm db:seed` (seedMultiAgentDemo); never clicks Run, so no model call. Assumes a freshly seeded DB where acme/payments-api is the first repo.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "seeded PR title row is visible" },
+    { "cmd": ["find", "text", "Add rate limiting to public API endpoints", "click"], "label": "open the PR row" },
+    { "cmd": ["wait", "--url", "/pulls/482"], "label": "navigate to the PR detail route" },
+    { "cmd": ["wait", "--text", "Latest multi-agent run"], "label": "latest multi-run link is shown" },
+    { "cmd": ["find", "text", "Latest multi-agent run", "click"], "label": "follow the latest multi-run link" },
+    { "cmd": ["wait", "--url", "/multi-agent/runs/"], "label": "results route reached" },
+    { "cmd": ["wait", "--text", "selected agents · parallel"], "label": "results header is rendered" },
+    { "cmd": ["wait", "--text", "Multi-Agent Review"], "label": "results title is shown" },
+    { "cmd": ["wait", "--text", "General Reviewer"], "label": "seeded general column" },
+    { "cmd": ["wait", "--text", "Security Reviewer"], "label": "seeded security column" },
+    { "cmd": ["wait", "--text", "Performance Reviewer"], "label": "seeded performance column" }
+  ]
+}

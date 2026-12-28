@@ -1,6 +1,16 @@
 import type { Container } from '../../platform/container.js';
-import type { FindingActionKind, RunEventKind, RunTrace } from '@devdigest/shared';
+import type {
+  FindingActionKind,
+  ReviewRunResponse,
+  RunEventKind,
+  RunRequest,
+  RunTrace,
+} from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
+import { redactSecrets } from '../../platform/redact.js';
+import { AgentDisabledError } from './domain/errors.js';
+import { assertMultiRunRequest } from './domain/multi-run.js';
+import type { MultiRunStore } from './ports.js';
 import type { AgentRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
@@ -31,6 +41,7 @@ export class ReviewService {
   private repo: ReviewRepository;
   private agents: Container['agentsRepo'];
   private executor: ReviewRunExecutor;
+  private multiRuns: MultiRunStore;
 
   constructor(
     private container: Container,
@@ -38,8 +49,10 @@ export class ReviewService {
       intents: PrIntents;
       countTokens: (text: string) => number;
       projectContext: ProjectContext;
+      multiRuns: MultiRunStore;
     },
   ) {
+    this.multiRuns = deps.multiRuns;
     this.repo = new ReviewRepository(container.db);
     this.agents = container.agentsRepo;
     this.executor = new ReviewRunExecutor(
@@ -72,6 +85,58 @@ export class ReviewService {
     throw new AppError('invalid_run_request', 'Provide agentId or all:true', 400);
   }
 
+  /**
+   * `POST /pulls/:id/review`: `agentIds` starts a multi-agent run; `agentId` or
+   * `all` run as independent agent runs.
+   */
+  async startReview(
+    workspaceId: string,
+    prId: string,
+    body: RunRequest,
+    logger?: Logger,
+  ): Promise<ReviewRunResponse> {
+    if (body.agentIds !== undefined) {
+      return this.startMultiRun(workspaceId, prId, body, logger);
+    }
+    const targets = await this.resolveTargets(workspaceId, body);
+    const { runs } = await this.runReview(workspaceId, prId, targets, logger);
+    return { pr_id: prId, runs, reviews: [] };
+  }
+
+  /** Start 2–8 agents as the columns of one multi-agent run. */
+  private async startMultiRun(
+    workspaceId: string,
+    prId: string,
+    body: RunRequest,
+    logger?: Logger,
+  ): Promise<ReviewRunResponse> {
+    // Uuids compare case-insensitively; the DB returns them lower-cased.
+    const agentIds = (body.agentIds ?? []).map((id) => id.toLowerCase());
+    assertMultiRunRequest({ ...body, agentIds });
+    const { pull, repo } = await this.getPullWithRepo(workspaceId, prId);
+
+    const found = new Map(
+      (await this.agents.listByIds(workspaceId, agentIds)).map((a) => [a.id, a]),
+    );
+    const targets = agentIds.map((id) => {
+      const agent = found.get(id);
+      if (!agent) throw new NotFoundError('Agent not found');
+      return agent;
+    });
+    const disabled = targets.filter((a) => !a.enabled).map((a) => a.id);
+    if (disabled.length > 0) throw new AgentDisabledError(disabled);
+
+    const { multiRunId, runs } = await this.multiRuns.createMultiRun({
+      workspaceId,
+      prId,
+      agents: targets.map(({ id, name, provider, model }) => ({ id, name, provider, model })),
+    });
+    const jobs = runs.map((run, i) => ({ agent: targets[i]!, runId: run.run_id }));
+    this.executeInBackground(workspaceId, pull, repo, jobs, logger, { multiRunId });
+
+    return { pr_id: prId, multi_run_id: multiRunId, runs, reviews: [] };
+  }
+
   /** Delete a whole review run (one agent's pass) + its findings (cascade). */
   async deleteReview(workspaceId: string, reviewId: string): Promise<boolean> {
     return this.repo.deleteReview(workspaceId, reviewId);
@@ -98,10 +163,13 @@ export class ReviewService {
    * so cancel also works for ORPHANED runs (whose background process died on a
    * server restart) where signalling alone would do nothing.
    */
-  async cancelRun(runId: string): Promise<void> {
+  async cancelRun(workspaceId: string, runId: string): Promise<void> {
+    if (!(await this.repo.getAgentRun(workspaceId, runId))) {
+      throw new NotFoundError('Run not found');
+    }
     this.publish(runId, 'info', 'Cancellation requested — stopping…');
     this.container.runBus.cancel(runId);
-    await this.repo.cancelRunIfRunning(runId);
+    await this.repo.cancelRunIfRunning(workspaceId, runId);
     this.container.runBus.complete(runId);
   }
 
@@ -122,10 +190,7 @@ export class ReviewService {
     targets: AgentRow[],
     logger?: Logger,
   ): Promise<{ runs: { run_id: string; agent_id: string; agent_name: string }[]; reviews: ReviewDto[] }> {
-    const pull = await this.repo.getPull(workspaceId, prId);
-    if (!pull) throw new NotFoundError('Pull request not found');
-    const repo = await this.repo.getRepo(pull.repoId);
-    if (!repo) throw new NotFoundError('Repo not found');
+    const { pull, repo } = await this.getPullWithRepo(workspaceId, prId);
 
     // Create the agent_run rows up front so a runId is available IMMEDIATELY —
     // the client persists these in global state and subscribes to the SSE
@@ -144,13 +209,33 @@ export class ReviewService {
       jobs.push({ agent, runId });
     }
 
-    // Fire-and-forget: the HTTP response returns now with the runIds; reviews
-    // are persisted as each agent finishes and the client refetches on SSE done.
-    void this.executor.executeRuns(workspaceId, pull, repo, jobs, logger).catch((err) => {
-      logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
-    });
+    this.executeInBackground(workspaceId, pull, repo, jobs, logger);
 
     return { runs, reviews: [] };
+  }
+
+  private async getPullWithRepo(workspaceId: string, prId: string) {
+    const pull = await this.repo.getPull(workspaceId, prId);
+    if (!pull) throw new NotFoundError('Pull request not found');
+    const repo = await this.repo.getRepo(pull.repoId);
+    if (!repo) throw new NotFoundError('Repo not found');
+    return { pull, repo };
+  }
+
+  /**
+   * Fire-and-forget: the HTTP response returns now with the runIds; reviews are
+   * persisted as each agent finishes and the client refetches on SSE done.
+   */
+  private executeInBackground(
+    ...args: Parameters<ReviewRunExecutor['executeRuns']>
+  ): void {
+    const [, pull, , , logger] = args;
+    void this.executor.executeRuns(...args).catch((err) => {
+      logger?.error(
+        { prId: pull.id, err: redactSecrets((err as Error).message) },
+        'review: background execution crashed',
+      );
+    });
   }
 
   private publish(runId: string, kind: RunEventKind, msg: string, data?: unknown) {
@@ -189,7 +274,9 @@ export class ReviewService {
     );
   }
 
-  async getRunTrace(runId: string): Promise<RunTrace | undefined> {
-    return this.repo.getRunTrace(runId);
+  async getRunTrace(workspaceId: string, runId: string): Promise<RunTrace> {
+    const trace = await this.repo.getRunTrace(workspaceId, runId);
+    if (!trace) throw new NotFoundError('Run trace not found');
+    return trace;
   }
 }

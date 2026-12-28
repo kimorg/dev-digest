@@ -1,4 +1,7 @@
 /** Constants for RunReviewDropdown. */
 
-/** Dropdown menu width (px). */
-export const DROPDOWN_WIDTH = 250;
+/** Agent picker popover width (px). */
+export const PICKER_WIDTH = 285;
+
+/** Gap between the trigger and the popover (px). */
+export const PICKER_GAP = 6;

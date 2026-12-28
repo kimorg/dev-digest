@@ -1,6 +1,7 @@
 import type { Agent, AgentVersion, CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
 import { AgentVersionConfig } from '@devdigest/shared';
-import type { AgentRow, AgentVersionRow } from './repository.js';
+import type { AgentRow, AgentVersionRow } from '../../db/rows.js';
+import type { AgentRunEstimate } from './types.js';
 
 /**
  * Pure helpers for the agents module — DB row ⇄ DTO mapping and the
@@ -10,9 +11,14 @@ import type { AgentRow, AgentVersionRow } from './repository.js';
 
 /**
  * Map a persisted agent row to the public `Agent` DTO. `skillCount` is set by
- * list/detail responses; other callers leave it out.
+ * list/detail responses; other callers leave it out. `estimate` is set by the
+ * list only: `null` means the agent has no run history.
  */
-export function toAgentDto(row: AgentRow, skillCount?: number): Agent {
+export function toAgentDto(
+  row: AgentRow,
+  skillCount?: number,
+  estimate?: AgentRunEstimate | null,
+): Agent {
   return {
     id: row.id,
     name: row.name,
@@ -27,6 +33,13 @@ export function toAgentDto(row: AgentRow, skillCount?: number): Agent {
     ci_fail_on: row.ciFailOn as CiFailOn,
     repo_intel: row.repoIntel,
     ...(skillCount !== undefined ? { skill_count: skillCount } : {}),
+    ...(estimate !== undefined
+      ? {
+          est_duration_ms: estimate?.durationMs ?? null,
+          est_cost_usd: estimate?.costUsd ?? null,
+          has_history: estimate !== null,
+        }
+      : {}),
   };
 }
 

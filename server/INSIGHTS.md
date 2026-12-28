@@ -45,6 +45,18 @@ boot a fresh app per test with `nodeEnv: 'development'`; requests to a missing i
 `server/test/evals-rate-limit.it.test.ts:21,40` · **Apply when:** writing integration tests for eval runs or any
 per-route rate limit.
 
+### 2026-12-22 — it-tests with running or stale rows: insert them after `buildApp()`, and release held model calls before the next boot
+**Context:** multi-agent run integration tests (SPEC-008) with several app instances on one DB. · **Insight:** every
+`buildApp()` reaps all `running` runs and settles their multi-runs, so a fixture inserted before a boot, or a run still
+held open by the mock LLM from an earlier test, changes state under the test. · **Evidence:** `server/src/app.ts:82`,
+`server/test/multi-agent-runs.it.test.ts:129` · **Apply when:** a test needs a `running` or stale run, or boots a second app.
+
+### 2026-12-22 — a test that runs seeded agents must override every LLM provider plus `github` and `secrets`
+**Context:** starting several seeded agents in one integration test. · **Insight:** seeded agents use different
+providers (some `openrouter`), so overriding only `openai` leaves the others on the real container, which reads keys
+from `~/.devdigest/secrets.json`. Override all three providers, `github`, and `secrets: new MockSecretsProvider({})`. ·
+**Evidence:** `server/test/multi-agent-runs.it.test.ts:118` · **Apply when:** a test starts reviews with seeded agents.
+
 ## What Doesn't Work
 
 _Dead ends and anti-patterns — what was tried and why it failed. The most skipped section, and the most valuable._
@@ -512,6 +524,13 @@ silently. Always read the skipped count. Re-run when files skip while Docker is 
 skipped integration files as proof. · **Evidence:** `server/test/helpers/pg.ts:23-27` · **Apply when:** an integration
 run shows skipped files although `docker ps` lists running containers.
 
+### 2026-12-22 — "[vitest-worker]: Timeout calling "fetch"" fails whole suite files on an overloaded machine
+**Context:** unit and integration lanes run while other agents were testing in parallel (load average 45–50). ·
+**Insight:** 8 of 39 unit files failed to load with this error while every loaded test passed; the same overload made
+`reviews.it.test.ts` hit the 5 s `waitForRunTrace` poll ("trace of run … was never written"). Both passed when re-run
+alone. · **Evidence:** `server/test/helpers/runs.ts` (`waitForRunTrace`) · **Apply when:** suites fail to load or a trace
+poll times out: check the load and re-run the lane alone before suspecting the change.
+
 ## Session Notes
 
 _One dated line per session that added entries: `- YYYY-MM-DD — task: titles added`._
@@ -545,6 +564,7 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-12-18 — package scripts as the one launch path (`pnpm dev` / `serve`): `pnpm start` (`node dist/server.js`) cannot boot the API: run it with tsx (`pnpm run serve`)
 - 2026-12-19 — test host defaults instead of CI env: Tests get `API_HOST` / `WEB_HOST` from the vitest setup file, not from CI workflow `env`
 - 2026-12-19 — CORS origin on 443/80: Browsers drop the default port from `Origin`; `@fastify/cors` compares strings exactly
+- 2026-12-22 — plan 010 multi-agent review: it-tests with running or stale rows: insert them after `buildApp()`, and release held model calls before the next boot, a test that runs seeded agents must override every LLM provider plus `github` and `secrets`, "[vitest-worker]: Timeout calling "fetch"" fails whole suite files on an overloaded machine
 
 ## Open Questions
 

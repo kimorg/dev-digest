@@ -296,6 +296,13 @@ that line left, and dropping the whole x position hides the known metrics of tha
 ### 2026-12-04 — URL-filter change keeps the view mounted, so row selection must be derived from the listed rows
 **Context:** PR self-review flagged a CRITICAL in the agent eval page · **Insight:** changing `?range=` (`router.replace`) or the `[agentId]` param re-renders the same page component without remounting it, so `useState` row selection survives. Selected ids outside the new list kept the "2 selected" count, locked every visible checkbox (`EvalRunsTable` locks at 2) and disabled Compare. Fix: filter the stored ids against the current `data.runs` on every render (`visibleSelected`) and toggle from that list, so stale ids drop out. Don't reset in an effect · **Evidence:** `client/src/app/eval/[agentId]/_components/AgentEvalView/AgentEvalView.tsx` (`visibleSelected`), regression test "drops selected runs that leave the listed window" in `AgentEvalView.test.tsx` (it fails without the filter) · **Apply when:** any list view keeps a selection in `useState` while a URL param or search param changes the rows it shows
 
+### 2026-12-22 — `Markdown` must override every element that carries a URL: `a` alone left `img` loading remote sources
+**Context:** security review of SPEC-008; findings are model-written from untrusted PR text. · **Insight:** with a link
+policy only on `a`, `![x](https://…)` still made the browser request the URL when a card was expanded. Images now render
+as links under the same `isSafeHref` policy, by user decision, and also in skill and Project Context previews: a missing
+image there is not a bug. · **Evidence:** `client/src/vendor/ui/primitives/Markdown.tsx:61` · **Apply when:** adding a
+rehype/remark plugin or element override, or someone asks why Markdown images don't show.
+
 ## Tool & Library Notes
 
 _Quirks of dependencies, tools, CLIs and the environment._
@@ -486,6 +493,11 @@ Already exported shell values win over `.env` (`scripts/e2e.sh`, `worktree.sh ru
 **Evidence:** `client/node_modules/next/dist/server/config.js:1049`, `client/next.config.mjs` (`apiBase`),
 `client/src/lib/api.ts:6` · **Apply when:** adding a build-time setting or changing where the API URL comes from.
 
+### 2026-12-22 — React Query polling under fake timers: drive it with `await act(() => vi.advanceTimersByTimeAsync(ms))`
+**Context:** testing the 3 s multi-run poll over a stubbed `fetch`. · **Insight:** the async advance flushes both the
+interval and the fetch promises, so plain assertions work right after it and `findBy*` is not needed. · **Evidence:**
+`client/src/lib/hooks/multi-agent.test.tsx` · **Apply when:** testing a `refetchInterval` hook or view.
+
 ## Recurring Errors & Fixes
 
 _An error that keeps coming back — quote its text — and the fix._
@@ -565,6 +577,7 @@ _One dated line per session that added entries: `- YYYY-MM-DD — task: titles a
 - 2026-12-04 — PR self-review fix (eval run selection): URL-filter change keeps the view mounted, so row selection must be derived from the listed rows
 - 2026-12-18 — API base from `API_HOST:API_PORT`: `next.config.mjs` sees `client/.env`: Next loads env files before importing the config
 - 2026-12-18 — CORS check of dev.sh / worktree.sh / e2e.sh env wiring: client `API_PORT` backfilled from `client/.env.example` breaks every non-3001 stack with CORS
+- 2026-12-22 — plan 010 multi-agent review: `Markdown` must override every element that carries a URL: `a` alone left `img` loading remote sources, React Query polling under fake timers: drive it with `await act(() => vi.advanceTimersByTimeAsync(ms))`
 
 ## Open Questions
 

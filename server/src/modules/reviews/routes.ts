@@ -1,15 +1,20 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunRequest } from '@devdigest/shared';
+import { z } from 'zod';
+import { MultiAgentRun, MultiAgentRunSummary, RunRequest } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
-import { ReviewService } from './service.js';
+import { DEFAULT_MULTI_RUN_LIST_LIMIT, MAX_MULTI_RUN_LIST_LIMIT } from './constants.js';
+import { buildReviewModule } from './wiring.js';
 
 /**
  * reviews module.
  *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *                             {agentIds}               → start a multi-agent run
+ *   GET    /multi-agent-runs/:id                       → one multi-agent run
+ *   GET    /pulls/:id/multi-agent-runs?limit           → the PR's multi-agent runs, newest first
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
@@ -19,14 +24,18 @@ const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
 // Fastify hands a body-less POST to the validator as `null`, which `.default()`
 // doesn't cover — normalise null/undefined to `{}` so an empty body stays valid.
 const RunRequestBody = RunRequest.nullish().transform((b) => b ?? {});
+const MultiRunListQuery = z.object({
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_MULTI_RUN_LIST_LIMIT)
+    .default(DEFAULT_MULTI_RUN_LIST_LIMIT),
+});
 export default async function reviewsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
-  const service = new ReviewService(container, {
-    intents: container.prIntent,
-    countTokens: (text) => container.tokenizer.count(text),
-    projectContext: container.projectContext,
-  });
+  const { reviews: service, multiRuns } = buildReviewModule(container);
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
@@ -39,19 +48,33 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     },
     async (req) => {
     const { workspaceId } = await getContext(container, req);
-    const { body } = req;
-    const targets = await service.resolveTargets(workspaceId, {
-      ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
-      ...(body.all !== undefined ? { all: body.all } : {}),
-    });
-    const { runs, reviews } = await service.runReview(
-      workspaceId,
-      req.params.id,
-      targets,
-      req.log,
-    );
-    return { pr_id: req.params.id, runs, reviews };
+    return service.startReview(workspaceId, req.params.id, req.body, req.log);
   });
+
+  // ---- Multi-agent runs ---------------------------------------------------
+  app.get(
+    '/multi-agent-runs/:id',
+    { schema: { params: IdParams, response: { 200: MultiAgentRun } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return multiRuns.get(workspaceId, req.params.id);
+    },
+  );
+
+  app.get(
+    '/pulls/:id/multi-agent-runs',
+    {
+      schema: {
+        params: IdParams,
+        querystring: MultiRunListQuery,
+        response: { 200: z.array(MultiAgentRunSummary) },
+      },
+    },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return multiRuns.listForPull(workspaceId, req.params.id, req.query.limit);
+    },
+  );
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -
   // No rate limit: SSE is one long-lived connection, not burst traffic.
@@ -122,17 +145,15 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Cancel an in-flight run --------------------------------------------
   app.post('/runs/:id/cancel', { schema: { params: IdParams } }, async (req) => {
-    await getContext(container, req);
-    await service.cancelRun(req.params.id);
+    const { workspaceId } = await getContext(container, req);
+    await service.cancelRun(workspaceId, req.params.id);
     return { ok: true };
   });
 
   // ---- Run trace (single document; A5 enriches with multi-agent/stats) ----
   app.get('/runs/:id/trace', { schema: { params: IdParams } }, async (req) => {
-    await getContext(container, req);
-    const trace = await service.getRunTrace(req.params.id);
-    if (!trace) throw new NotFoundError('Run trace not found');
-    return trace;
+    const { workspaceId } = await getContext(container, req);
+    return service.getRunTrace(workspaceId, req.params.id);
   });
 
   // ---- Reads --------------------------------------------------------------
